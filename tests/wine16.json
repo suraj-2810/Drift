@@ -1,0 +1,16 @@
+{
+  "assets": [
+    {
+      "name": "MetalSharp-Wine-16.0-arm64.zip",
+      "browser_download_url": "https://github.com/metalsharp/MetalSharp-Wine/releases/download/v16.0/MetalSharp-Wine-16.0-arm64.zip",
+      "size": 1591293597,
+      "digest": "sha256:df8a2f93ec853f5a87065ced30041900238e8be8a7bac155476d0621c8bd9dc1"
+    },
+    {
+      "name": "MetalSharp-Wine-16.0-x86_64.zip",
+      "browser_download_url": "https://github.com/metalsharp/MetalSharp-Wine/releases/download/v16.0/MetalSharp-Wine-16.0-x86_64.zip",
+      "size": 1612130335,
+      "digest": "sha256:9f7ab576b7c0deaaedf8cb7e9ebcd0301836b38683ec9fd7eed6255f30778e63"
+    }
+  ]
+}
