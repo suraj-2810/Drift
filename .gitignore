@@ -35,3 +35,7 @@ steamapps/
 userdata/
 saves/
 Library/
+*.app/
+*.pkg
+*.ipa
+*.dSYM/

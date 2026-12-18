@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'sha256-@@STYLE_SHA256@@'; script-src 'sha256-@@SCRIPT_SHA256@@'; base-uri 'none'; form-action 'none'">
+  <title>Drift</title>
+  <style>@@STYLE@@</style>
+</head>
+<body>
+  <aside>
+    <div class="brand"><img src="data:image/png;base64,@@DRIFT_PNG@@" width="39" height="39" alt="">Drift</div>
+    <nav id="nav" aria-label="Workspace"></nav>
+    <div class="sidehead"><span>Bottles</span><button id="new" class="icon" data-act="new" title="New bottle" aria-label="New bottle">+</button></div>
+    <nav id="bottles" aria-label="Select bottle"></nav>
+    <section id="system"></section>
+  </aside>
+  <main>
+    <header id="top"></header>
+    <div id="view"><p>Checking your Mac…</p></div>
+  </main>
+  <dialog aria-labelledby="modalTitle"><div id="content"></div></dialog>
+  <div id="toast" role="status" hidden></div>
+<script>@@SCRIPT@@</script>
+</body>
+</html>
