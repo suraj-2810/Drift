@@ -9,7 +9,14 @@ typedef void (^Reply)(id, NSString *);
 @interface Drift : NSObject <NSApplicationDelegate, WKScriptMessageHandlerWithReply, WKNavigationDelegate>
 @property (strong) NSWindow *window;
 @property (strong) WKWebView *web;
-@property (strong) NSURL *page;
+@property (strong) NSView *panel;
+@property (strong) NSTextField *libraryStatus;
+@property (strong) NSTextField *status;
+@property (strong) NSButton *installButton;
+@property BOOL running;
+@property BOOL downloading;
+@property NSUInteger downloadGeneration;
+- (void)runHelper:(NSArray *)args reply:(Reply)reply;
 @end
 
 @implementation Drift
@@ -35,6 +42,8 @@ typedef void (^Reply)(id, NSString *);
     NSMenu *windowMenu = [[NSMenu alloc] initWithTitle:@"Window"];
     [windowMenu addItemWithTitle:@"Minimize" action:@selector(performMiniaturize:) keyEquivalent:@"m"];
     [windowMenu addItemWithTitle:@"Close" action:@selector(performClose:) keyEquivalent:@"w"];
+    NSMenuItem *quick = [windowMenu addItemWithTitle:@"Quick Start" action:@selector(quickStart:) keyEquivalent:@"1"];
+    quick.target = self;
     windowItem.submenu = windowMenu;
     [NSApplication sharedApplication].mainMenu = bar;
 }
@@ -50,39 +59,210 @@ typedef void (^Reply)(id, NSString *);
     self.window.title = @"Drift";
     self.window.minSize = NSMakeSize(890, 605);
     self.window.appearance = [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
+    self.window.contentView = [[NSView alloc] initWithFrame:frame];
     [self.window center];
     [self.window setFrameAutosaveName:@"DriftMainWindow"];
 
-    WKWebViewConfiguration *config = [WKWebViewConfiguration new];
-    [config.userContentController addScriptMessageHandlerWithReply:self
-                                                    contentWorld:[WKContentWorld pageWorld] name:@"drift"];
-    self.web = [[WKWebView alloc] initWithFrame:frame configuration:config];
-    self.web.navigationDelegate = self;
-    self.window.contentView = self.web;
-    NSURL *resources = [NSBundle mainBundle].resourceURL;
-    self.page = [resources URLByAppendingPathComponent:@"index.html"];
-    [self.web loadFileURL:self.page allowingReadAccessToURL:resources];
+    [self makeQuickStart];
     [self.window makeKeyAndOrderFront:nil];
     [[NSApplication sharedApplication] activateIgnoringOtherApps:YES];
+    [self startLibrary:nil];
 }
 
 - (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication *)sender {
     return YES;
 }
 
-- (void)webView:(WKWebView *)view decidePolicyForNavigationAction:(WKNavigationAction *)action
-                        decisionHandler:(void (^)(WKNavigationActionPolicy))decisionHandler {
-    BOOL allowed = [action.request.URL isEqual:self.page];
-    decisionHandler(allowed ? WKNavigationActionPolicyAllow : WKNavigationActionPolicyCancel);
+- (NSTextField *)label:(NSString *)text frame:(NSRect)frame size:(double)size bold:(BOOL)bold {
+    NSTextField *label = [NSTextField wrappingLabelWithString:text];
+    label.frame = frame;
+    label.font = bold ? [NSFont boldSystemFontOfSize:size] : [NSFont systemFontOfSize:size];
+    label.textColor = bold ? [NSColor labelColor] : [NSColor secondaryLabelColor];
+    [self.panel addSubview:label];
+    return label;
 }
 
-- (void)webViewWebContentProcessDidTerminate:(WKWebView *)webView {
-    [webView reload];
+- (NSButton *)button:(NSString *)title column:(NSInteger)col y:(double)y action:(SEL)action {
+    NSButton *button = [NSButton buttonWithTitle:title target:self action:action];
+    button.frame = NSMakeRect(162 * col, y, 154, 36);
+    [self.panel addSubview:button];
+    return button;
+}
+
+// A regular AppKit view is available from the first frame and requires no web process.
+- (void)makeQuickStart {
+    NSView *root = self.window.contentView;
+    NSSize size = root.bounds.size;
+    self.panel = [[NSView alloc] initWithFrame:NSMakeRect((size.width-640)/2, (size.height-510)/2, 640, 510)];
+    self.panel.autoresizingMask = NSViewMinXMargin | NSViewMaxXMargin | NSViewMinYMargin | NSViewMaxYMargin;
+    [root addSubview:self.panel];
+    NSImageView *banner = [[NSImageView alloc] initWithFrame:NSMakeRect(0, 320, 640, 190)];
+    NSURL *image = [[NSBundle mainBundle].resourceURL URLByAppendingPathComponent:@"lake.png"];
+    banner.image = [[NSImage alloc] initWithContentsOfURL:image];
+    banner.imageScaling = NSImageScaleProportionallyUpOrDown;
+    [self.panel addSubview:banner];
+    [self label:@"Drift   /   Quick Start" frame:NSMakeRect(2, 262, 635, 40) size:27 bold:YES];
+    self.libraryStatus = [self label:@"Opening your library…" frame:NSMakeRect(3, 222, 632, 40) size:14 bold:NO];
+    [self label:@"Windows games   ·   Default bottle   ·   DXMT" frame:NSMakeRect(3, 185, 632, 24) size:15 bold:YES];
+    self.installButton = [self button:@"Install Wine" column:0 y:142 action:@selector(install:)];
+    [self button:@"Install Steam" column:1 y:142 action:@selector(steamSetup:)];
+    [self button:@"Open Steam" column:2 y:142 action:@selector(steam:)];
+    [self button:@"Run EXE or MSI…" column:3 y:142 action:@selector(openFile:)];
+    [self button:@"Friend’s Pass" column:0 y:101 action:@selector(pass:)];
+    [self button:@"It Takes Two" column:1 y:101 action:@selector(full:)];
+    [self button:@"Open log" column:2 y:101 action:@selector(log:)];
+    [self button:@"Retry library" column:3 y:101 action:@selector(startLibrary:)];
+    self.status = [self label:@"Start with Install Wine (about 1.6 GB), then install Steam in its default folder."
+                         frame:NSMakeRect(3, 7, 634, 79) size:14 bold:NO];
+    self.status.selectable = YES;
+}
+
+- (void)showQuickStart:(NSString *)reason {
+    WKWebView *old = self.web;
+    self.web = nil;
+    old.navigationDelegate = nil;
+    [old removeFromSuperview];
+    self.panel.hidden = NO;
+    self.window.title = @"Drift 1.1 — Quick Start";
+    self.libraryStatus.stringValue = reason;
+}
+
+- (void)quickStart:(id)sender {
+    [self showQuickStart:@"Use the buttons below to start games, or choose Retry library for the full interface."];
+}
+
+- (void)startLibrary:(id)sender {
+    if (self.running) return;
+    [self showQuickStart:@"Opening your library…"];
+    NSURL *page = [[NSBundle mainBundle].resourceURL URLByAppendingPathComponent:@"index.html"];
+    NSError *error = nil;
+    NSString *html = [[NSString alloc] initWithContentsOfURL:page encoding:NSUTF8StringEncoding error:&error];
+    if (!html.length) {
+        self.libraryStatus.stringValue = error.localizedDescription ?: @"The library file is empty. Re-extract the Drift ZIP.";
+        return;
+    }
+    WKWebViewConfiguration *config = [WKWebViewConfiguration new];
+    [config.userContentController addScriptMessageHandlerWithReply:self contentWorld:[WKContentWorld pageWorld] name:@"drift"];
+    NSView *root = self.window.contentView;
+    WKWebView *view = [[WKWebView alloc] initWithFrame:root.bounds configuration:config];
+    view.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    view.navigationDelegate = self;
+    view.hidden = YES;
+    self.web = view;
+    [root addSubview:view];
+    // Send a single document with inline CSS, JS and artwork to WebKit.
+    // No file URL navigation or subresource permissions are needed.
+    [view loadHTMLString:html baseURL:nil];
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 8 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+        if (self.web == view && view.hidden) {
+            [self showQuickStart:@"The library did not start within 8 seconds. Quick Start can run Wine and Steam directly."];
+        }
+    });
+}
+
+- (void)webView:(WKWebView *)view decidePolicyForNavigationAction:(WKNavigationAction *)action
+                        decisionHandler:(void (^)(WKNavigationActionPolicy))decisionHandler {
+    NSString *url = action.request.URL.absoluteString;
+    BOOL allowed = view == self.web && view.hidden && (!url.length || [url isEqualToString:@"about:blank"]);
+    decisionHandler(allowed ? WKNavigationActionPolicyAllow : WKNavigationActionPolicyCancel);
+    if (!allowed && view == self.web && view.hidden) {
+        [self showQuickStart:@"WebKit could not open the bundled library. You can use Quick Start below."];
+    }
+}
+
+- (void)webView:(WKWebView *)view didFailNavigation:(WKNavigation *)navigation withError:(NSError *)error {
+    if (view == self.web) [self showQuickStart:error.localizedDescription];
+}
+
+- (void)webView:(WKWebView *)view didFailProvisionalNavigation:(WKNavigation *)navigation withError:(NSError *)error {
+    if (view == self.web) [self showQuickStart:error.localizedDescription];
+}
+
+- (void)webViewWebContentProcessDidTerminate:(WKWebView *)view {
+    if (view == self.web) [self showQuickStart:@"The library process stopped. Choose Retry library or continue here."];
+}
+
+- (void)tickDownload:(NSUInteger)generation {
+    if (!self.downloading || self.downloadGeneration != generation) return;
+    [self runHelper:@[@"progress", @"main", @"dxmt", @""] reply:^(NSString *value, NSString *issue) {
+        if (!self.downloading || self.downloadGeneration != generation) return;
+        if (issue) {
+            self.status.stringValue = issue;
+            return;
+        }
+        NSArray *lines = [value componentsSeparatedByString:@"\n"];
+        if (lines.count >= 2) {
+            if ([lines[0] isEqualToString:@"verify"]) self.status.stringValue = @"Verifying Wine…";
+            else if ([lines[0] isEqualToString:@"extract"]) self.status.stringValue = @"Unpacking Wine and checking its signature…";
+            else self.status.stringValue = [NSString stringWithFormat:@"Downloading Wine… %.0f MB received.", [lines[1] doubleValue] / 1000000.0];
+        }
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+            [self tickDownload:generation];
+        });
+    }];
+}
+
+- (void)quickCommand:(NSString *)op argument:(NSString *)arg {
+    if (self.running) return;
+    [self quickStart:nil];
+    self.running = YES;
+    self.downloading = [op isEqualToString:@"install"];
+    self.status.stringValue = @"Starting… Preparing a Windows drive can take a couple of minutes.";
+    if (self.downloading) {
+        self.status.stringValue = @"Connecting to the Wine release server…";
+        self.installButton.title = @"Pause download";
+        self.downloadGeneration++;
+    }
+    [self runHelper:@[op, @"main", @"dxmt", arg] reply:^(NSString *value, NSString *issue) {
+        self.running = NO;
+        self.downloading = NO;
+        self.installButton.title = @"Install Wine";
+        if (issue) self.status.stringValue = issue;
+        else if ([op isEqualToString:@"install"]) self.status.stringValue = @"Wine is ready. Choose Install Steam or open a Windows game.";
+        else if ([op isEqualToString:@"steamSetup"]) self.status.stringValue = @"Finish the installation in the Steam window, then sign in and choose your game.";
+        else self.status.stringValue = value.length ? value : @"Done.";
+    }];
+    if (self.downloading) [self tickDownload:self.downloadGeneration];
+}
+
+- (void)install:(id)sender {
+    if (self.downloading) {
+        [self runHelper:@[@"cancel", @"main", @"dxmt", @""] reply:^(NSString *value, NSString *issue) {
+            (void)value;
+            if (issue) self.status.stringValue = issue;
+        }];
+    } else {
+        [self quickCommand:@"install" argument:@""];
+    }
+}
+- (void)steamSetup:(id)sender { [self quickCommand:@"steamSetup" argument:@""]; }
+- (void)steam:(id)sender { [self quickCommand:@"steam" argument:@""]; }
+- (void)pass:(id)sender { [self quickCommand:@"store" argument:@"2995920"]; }
+- (void)full:(id)sender { [self quickCommand:@"store" argument:@"1426210"]; }
+- (void)log:(id)sender { [self quickCommand:@"logs" argument:@""]; }
+
+- (void)openFile:(id)sender {
+    if (self.running) return;
+    [self quickStart:nil];
+    [self chooseFile:^(NSString *path, NSString *issue) {
+        if (issue) self.status.stringValue = issue;
+        else if (path.length) [self quickCommand:@"file" argument:path];
+    }];
+}
+
+- (void)chooseFile:(Reply)reply {
+    NSOpenPanel *panel = [NSOpenPanel openPanel];
+    panel.message = @"Choose a Windows game or installer (.exe or .msi)";
+    panel.canChooseDirectories = NO;
+    panel.allowsMultipleSelection = NO;
+    [panel beginSheetModalForWindow:self.window completionHandler:^(NSModalResponse result) {
+        reply(result == NSModalResponseOK ? panel.URL.path : @"", nil);
+    }];
 }
 
 - (void)userContentController:(WKUserContentController *)controller
       didReceiveScriptMessage:(WKScriptMessage *)message replyHandler:(Reply)reply {
-    if (!message.frameInfo.isMainFrame || ![message.webView.URL isEqual:self.page] ||
+    if (!self.web || message.webView != self.web || !message.frameInfo.isMainFrame ||
         ![message.body isKindOfClass:[NSArray class]]) {
         reply(nil, @"Only the local Drift window may send requests.");
         return;
@@ -99,6 +279,18 @@ typedef void (^Reply)(id, NSString *);
         }
     }
     NSString *op = args[0];
+    if ([op isEqualToString:@"ready"]) {
+        self.window.title = @"Drift 1.1";
+        self.web.hidden = NO;
+        self.panel.hidden = YES;
+        reply(@"", nil);
+        return;
+    }
+    if ([op isEqualToString:@"startupError"] && args.count == 2) {
+        reply(@"", nil);
+        [self showQuickStart:args[1]];
+        return;
+    }
     NSUserDefaults *prefs = [NSUserDefaults standardUserDefaults];
     if ([op isEqualToString:@"load"]) {
         reply([prefs stringForKey:@"library"] ?: @"", nil);
@@ -110,15 +302,14 @@ typedef void (^Reply)(id, NSString *);
         return;
     }
     if ([op isEqualToString:@"choose"]) {
-        NSOpenPanel *panel = [NSOpenPanel openPanel];
-        panel.message = @"Choose a Windows game or installer (.exe or .msi)";
-        panel.canChooseDirectories = NO;
-        panel.allowsMultipleSelection = NO;
-        [panel beginSheetModalForWindow:self.window completionHandler:^(NSModalResponse result) {
-            reply(result == NSModalResponseOK ? panel.URL.path : @"", nil);
-        }];
+
+        [self chooseFile:reply];
         return;
     }
+    [self runHelper:args reply:reply];
+}
+
+- (void)runHelper:(NSArray *)args reply:(Reply)reply {
     NSURL *runner = [[NSBundle mainBundle].resourceURL URLByAppendingPathComponent:@"engine.zsh"];
     dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
         @autoreleasepool {

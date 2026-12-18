@@ -1,4 +1,4 @@
-Drift 1.0  /  Windows games on Apple silicon
+Drift 1.1  /  Windows games on Apple silicon
 =============================================
 
 For an M-series Mac with macOS 15 or later. Drift is a free launcher. It
@@ -8,7 +8,10 @@ The Windows client, games and Wine are installed separately from the ZIP.
 First launch
 ------------
 
-1. Drag Drift.app into Applications and open it. This build has an ad hoc
+1. Quit any open copy of Drift with Command-Q. Drag the new Drift.app
+   into Applications, choose Replace and open it. Look for Drift 1.1 in
+   the window title. Your games and preferences live outside the app.
+   This build has an ad hoc
    signature and lacks Apple notarization. If macOS asks for verification,
    see Apple's guide below, or use the local build option with the source.
    https://support.apple.com/en-us/102445
@@ -31,6 +34,17 @@ First launch
    If the Windows Steam installer is missing from an existing Wine build,
    use Run installer with Valve's SteamSetup.exe from
    https://store.steampowered.com/about/
+
+Quick Start
+-----------
+
+If the main library takes longer than eight seconds, use the native Mac
+controls in Quick Start. You can also press Command-1 or choose Window →
+Quick Start. Click Install Wine, wait for the download, then click
+Install Steam. Use Open Steam to sign in. Friend’s Pass and It Takes Two
+open their store pages in the Windows client. Run EXE or MSI starts a
+local installer or game. Quick Start uses the original default bottle
+and DXMT. Choose Retry library to return to the full interface.
 
 It Takes Two
 ------------
