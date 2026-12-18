@@ -1,6 +1,14 @@
 # Changelog
 
-## Unreleased
+## 1.3 preview · 18 December 2026
+
+- Added a searchable library for local applications, Steam titles and other games. The new Find apps action looks for installed Windows executables.
+- Added on-demand storage estimates with one walk for the active drive, Steam and the largest program folders. Kept Steam out of the total a second time.
+- Added reviewed Trash actions, Windows uninstaller access and removal of empty secondary bottle profiles. Removing a shortcut leaves the installed files intact.
+- Kept the existing preferences key, engine version and bottle paths. Checkup now detects missing local EXEs.
+- Added regression tests for cleanup failures, library filtering and storage, plus an Apple silicon build, native Trash test and verified ZIP.
+
+## Repository setup
 
 - Reconstructed three release snapshots and recorded the original [ZIP checksums](docs/releases/SHA256SUMS).
 - Separated editable web sources from packaged resources. The first repository build reproduces the 1.2 resource files byte for byte.

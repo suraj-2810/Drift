@@ -14,6 +14,8 @@ def run(*args):
 run(sys.executable, "tools/pack.py")
 run("zsh", "-n", "Build.command")
 run("zsh", "-n", "tests/test_mac.zsh")
+run("zsh", "-n", "tools/package.zsh")
+run("zsh", "-n", "tools/Rebuild.command")
 run("zsh", "-n", "App/engine.zsh")
 run("zsh", "-n", "App/storage.zsh")
 run("node", "--check", "Web/app.js")

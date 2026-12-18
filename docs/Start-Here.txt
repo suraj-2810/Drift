@@ -1,27 +1,88 @@
-Drift 1.2  /  Windows games on Apple silicon
-=============================================
+Drift 1.3  /  Windows apps and games on Apple silicon
+=====================================================
 
-For an M-series Mac with macOS 15 or later. Drift is a free launcher. It
-uses MetalSharp Wine to run Windows software. Game compatibility varies.
-The Windows client, games and Wine are installed separately from the ZIP.
+For M-series Macs running macOS 15 or later. Drift uses MetalSharp Wine.
+Compatibility varies by program. Wine, Steam and software are separate
+downloads. The app is ad hoc signed and has no Apple notarization.
+For help with verification, see https://support.apple.com/en-us/102445
+or use the optional source build below.
 
-Updating a working installation
--------------------------------
+Updating from 1.1 or 1.2
+-------------------------
 
-1. Save your game. Exit Windows Steam from its Steam menu. Quit Drift
-   with Command-Q. Keep your 1.1 ZIP in case you want to go back.
-2. Open the new Drift.app from this extracted folder first. Look for
-   “Drift 1.2” in the title bar. Choose your existing bottle, then Checkup.
-   Your Wine installation, Steam, saves and shortcut preferences stay in
-   their existing locations. You can skip the first-time setup below.
-3. Try your game with your existing settings. Once satisfied, quit Drift
-   and move the new Drift.app into Applications. If anything goes wrong,
-   exit Windows Steam, quit Drift and open your old 1.1 app. Both versions
-   share bottle data. Switching versions does not undo in-game changes.
+1. Save your work. Quit Windows programs, exit Steam from its Steam menu
+   and quit Drift with Command-Q. Keep your working app and a backup of
+   important files before testing this build.
+2. Extract the ZIP. Open the new Drift.app. Look for Drift 1.3 in the
+   title bar. Choose the same bottle, then click Checkup. Existing Wine,
+   Steam, installed programs, games and preferences use the same paths.
+   You do not need to clear any data or reinstall working software.
+3. Test one app or game before moving Drift.app to Applications.
+   To switch back, quit everything and reopen the old app. Both versions
+   share data. Switching back cannot undo file removals or app changes.
 
-The app is ad hoc signed and has no Apple notarization. If macOS asks for
-verification, review Apple's guidance or build from the included source.
-https://support.apple.com/en-us/102445
+First launch
+------------
+
+1. Open Drift.app. Choose Install Wine if needed. Allow about 1.6 GB for
+   the MetalSharp Wine 16.0 download and at least 8 GiB free for setup.
+   Installation checks the archive checksum and the Wine app signature.
+   A paused download resumes when you choose Install Wine again.
+2. If macOS requests Rosetta for the Intel Wine build, follow the prompt.
+3. Choose Run EXE or MSI to start an app or installer. Only open trusted
+   software. Wine programs can access files belonging to your Mac account.
+4. After setup, choose Find apps or Add shortcut. Find apps checks the
+   first two directory levels under both Program Files folders, lists up
+   to 200 EXEs and skips common setup tools. For other locations choose
+   Local app or game and select the EXE yourself.
+5. Use All, Apps, Games and search. To change the category of an EXE, open
+   its shortcut details and choose Mark as app or Mark as game. Older EXE
+   shortcuts without a category initially appear under Apps.
+6. Choose + beside Bottles for a separate Windows drive and settings.
+   For native Quick Start use Command-1. It operates on the default bottle.
+   Choose Retry library there to return to the full interface.
+
+Steam and games
+---------------
+
+Select Install Steam in Library, keep its default folder, then sign in
+through Steam. Refresh Drift after installation or downloads. Steam games
+in the default library appear automatically. Use Add shortcut → Steam game
+for a store URL or numeric ID. It Takes Two uses 1426210 for the full game
+and 2995920 for Friend’s Pass. For an external library use Windows Steam
+Settings → Storage and select a folder under Z:\\Volumes\\YourDrive.
+
+Storage and removal
+-------------------
+
+Select a bottle, then Storage. A scan measures all local Windows drives,
+managed Wine engines, partial Wine downloads, this bottle's logs and the
+shared download log. The selected drive includes its Steam and Program
+Files folders. Estimates exclude linked or unreadable items, external
+libraries, unlisted files and other bottles' logs. Disk allocation can
+differ from the space freed. Use Refresh to rescan.
+
+• Unpin removes a shortcut only. Installed Steam titles may reappear.
+• Use Uninstall apps for a single Windows program. Its own uninstaller
+  decides what to remove. For a single game use Steam → Settings → Storage.
+• Review removal shows the selected item and estimated size. Quit Steam
+  and Wine apps before confirming. Back up saves and important files.
+• STEAM moves the entire selected Steam folder, including games and local
+  user data inside it. Other libraries stay in place. Registry entries
+  may remain. Use the Windows uninstaller for a registered uninstall.
+• WINE moves a Drift-managed runtime shared across bottles. Install Wine
+  again to run apps that need it. Drives stay in place. Wine installed
+  in Applications is read only in Drift.
+• DRIVE moves an entire Windows installation including local app data,
+  saves, registry and Steam files. Its name and shortcuts stay in Drift.
+  When a non-default drive is absent, Remove bottle can erase the saved
+  settings and shortcuts for that bottle. This cannot be undone in Drift.
+• The Trash action never empties macOS Trash. To undo it, quit Drift,
+  open Trash in Finder and put the item back in its original location
+  before reinstalling or launching anything that recreates it.
+• Storage → Drift data opens ~/Library/Application Support/Drift/ with
+  Engines, Bottles and Logs. Settings use local.drift.gamelauncher.
+  Back up external libraries, documents and game saves separately.
 
 Performance
 -----------
@@ -33,93 +94,15 @@ Drift’s Library and restart the game. Activity lists the options requested
 at launch. Settings in a game's .metalsharp/launch.env can override them.
 
 • Leave the graphics backend as it is if your game already works.
-• Start with Game default. If the game runs faster than you need, try
+• Start with App default. If the game runs faster than you need, try
   60 FPS or 30 FPS. Limiting frames can reduce heat and power use.
   Drift offers caps with DXMT, DXVK and VKD3D. Games may set lower caps.
 • For a GPU-limited game on DXMT, try 1.5× MetalFX. It renders fewer
   pixels and scales the image up. Switch it off if small text looks soft.
 • Use Metal HUD to compare the same game scene before and after a change.
   Turn it off afterwards. Some games and graphics paths lack HUD support.
-• To restore the original launch options, set the limit to Game default,
+• To restore the original launch options, set the limit to App default,
   turn off MetalFX and Metal HUD, and restart Windows Steam from Library.
-
-First-time setup only
----------------------
-
-1. Drag Drift.app to Applications and open it. The compiled application
-   is ready to use. Build.command is optional.
-
-2. Click Install Wine. Drift fetches MetalSharp Wine 16.0 from its GitHub
-   release and verifies the published SHA-256 and macOS code signature.
-   Allow about 1.6 GB for the download and at least 8 GiB free during setup.
-   A paused transfer resumes when you choose Install Wine again.
-   On macOS 27+ Drift uses the arm64 build with FEX. On macOS 15 and 26
-   it uses the x86_64 build. Follow Apple's Rosetta prompt if it appears.
-
-   Already have MetalSharp Wine? Drift checks Applications and your own
-   Applications folder for MetalSharp-Wine.app on macOS 27+, or
-   MetalSharp-Wine-x86_64.app on earlier versions. Keep the original name.
-   Choose Refresh in the top right. The copy in Drift data takes priority.
-
-3. Click Install Steam. Wine prepares its first Windows drive, which can
-   take a few minutes. Use the default Steam installation folder. Sign in
-   through the Steam window after its update. Return to Drift and refresh.
-   If the Windows Steam installer is missing from an existing Wine build,
-   use Run installer with Valve's SteamSetup.exe from
-   https://store.steampowered.com/about/
-
-Quick Start
------------
-
-If the main library takes longer than eight seconds, use the native Mac
-controls in Quick Start. You can also press Command-1 or choose Window →
-Quick Start. Click Install Wine, wait for the download, then click
-Install Steam. Use Open Steam to sign in. Friend’s Pass and It Takes Two
-open their store pages in the Windows client. Run EXE or MSI starts a
-local installer or game. Quick Start uses the original default bottle
-and DXMT with default performance options. Use Checkup for a short status
-summary or Window → Open Default Bottle Log for recent activity. Choose
-Retry library to return to the full interface.
-
-It Takes Two
-------------
-
-Choose View under Friend’s Pass to open its Steam page. Choose Install Game
-in Steam. You can try the first chapter together free or join an owner of
-the full game. Use the Full game shortcut if you own that edition. Steam
-lists 50 GB of storage for either edition. Install the one you plan to use.
-The two shortcuts point to the Steam store until Drift sees an installation.
-Allow Steamworks Common Redistributables to finish if Steam queues them.
-Steam handles shared components automatically.
-
-For couch co-op, connect a compatible controller before starting Steam and
-select Play Local in the game. For online play, link an EA account when
-prompted. Try Friend’s Pass first to check graphics and controls on your Mac.
-
-Other games and storage
------------------------
-
-• Choose Add game for a Steam URL, a numeric app ID or an existing EXE.
-  For setup.exe or an MSI, choose Run installer. Then use Open C: drive
-  to find the installed game and pin its EXE with Add game.
-• Choose + beside Bottles for another Windows drive. Each bottle has its
-  own Windows settings and installs. A bottle is not a security sandbox.
-  Windows software can access files belonging to your Mac account.
-• In Windows Steam, go to Settings → Storage to add an external folder
-  under Z:\Volumes\YourDrive. Drift discovers completed installations in
-  the default Steam library. For other libraries, use Add game → Steam
-  game, then Launch in Steam from that shortcut's details or use Steam.
-• To change graphics, fully exit Steam and your games, then open Bottle
-  settings. Start with DXMT for DirectX 11. The selection applies when the
-  next Windows process starts. Save before using Stop apps.
-• In Activity, open the bottle log to investigate a launch failure. Drift
-  reports launch requests. The game window confirms a successful start.
-• Bottle settings → Drift data opens the local folder
-  ~/Library/Application Support/Drift/
-  Engines holds the Wine runtime, Bottles holds each Windows drive
-  and Logs contains per-bottle output and download errors. Back up your
-  bottle and game saves before removing any data. Removing the app leaves
-  these files in place. Shortcut preferences use local.drift.gamelauncher.
 
 Optional local build
 --------------------
@@ -151,9 +134,4 @@ https://store.steampowered.com/app/1426210/
 https://store.steampowered.com/app/2995920/
 https://www.ea.com/games/it-takes-two/it-takes-two/faq
 
-Test scope
-----------
-
-Read Checkup.txt for the test results and limitations. This build was
-cross-compiled and tested on Linux. The native window, Wine, Steam and
-gameplay still require confirmation on your Mac.
+See Checkup.txt for verified behavior and remaining test limits.
