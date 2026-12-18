@@ -1,6 +1,6 @@
-# Keeping games across updates
+# Keeping apps and games across updates
 
-The app and your Windows installations live in different places. Quit games, exit Windows Steam and quit Drift before updating. Keep the last working app until you have tested the new build.
+The app and your Windows installations live in different places. Quit Windows programs and games, exit Windows Steam and quit Drift before updating. Keep the last working app until you have tested the new build.
 
 | Item | Location or identifier |
 | --- | --- |
@@ -10,6 +10,12 @@ The app and your Windows installations live in different places. Quit games, exi
 | Local logs | `~/Library/Application Support/Drift/Logs/` |
 | Preferences domain | `local.drift.gamelauncher` |
 | Library data | `library` in macOS user defaults |
+
+## Moving to 1.3
+
+This preview reuses the 1.2 bottle folders and shortcut list. New local shortcuts can store a category. Existing Steam shortcuts remain under Games. Older EXE shortcuts appear under Apps until you open their details and choose **Mark as game**. The update does not run cleanup.
+
+Storage removal and launcher updates are independent. Back up important data before cleanup. Restore items from Trash before starting a program that could recreate the same path. Removing an empty bottle profile permanently removes its saved preferences and shortcuts.
 
 ## Before testing a migration
 

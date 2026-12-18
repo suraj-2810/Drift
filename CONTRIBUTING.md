@@ -36,6 +36,10 @@ WEBKIT=1 node tests/ui.cjs
 
 On Linux also run `python3 tests/test_engine.py`. The GUI tests simulate native responses. Confirm macOS behavior and real game launches on a Mac before claiming compatibility.
 
+## Preview builds
+
+On a clean checkout, build the native app with `/bin/zsh Build.command`, then run `/bin/zsh tools/package.zsh`. The packaging command expects exactly one local build. It verifies the app again after extracting the ZIP. On GitHub Actions the Apple silicon job also tests a disposable log in a temporary home and retains the ZIP as an artifact for 14 days.
+
 ## Release process
 
 1. Update the display version and build number in `App/Info.plist`. Keep the window title and Library version in sync.

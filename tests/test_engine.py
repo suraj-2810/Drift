@@ -20,6 +20,7 @@ print('Both Wine 16.0 release URLs, SHA256 pins and sizes match upstream metadat
 script=script.replace('$HOME',str(root)).replace('PATH=/usr/bin',f'PATH="{tools}":/usr/bin').replace('LC_ALL=en_US.UTF-8','LC_ALL=C.UTF-8')
 script=script.replace('"/Applications/$package"','"/dev/null/$package"')
 (root/'engine.zsh').write_text(script)
+(root/'storage.zsh').write_text(Path('App/storage.zsh').read_text().replace('/../MacOS/Drift','/MacOS/Drift'))
 def tool(p,msg):
     path=tools/p
     path.parent.mkdir(parents=True,exist_ok=True)
@@ -35,7 +36,7 @@ def run(verb,arg='',id='main',graphics='dxmt',ok=True,extra=()):
 tool('df','echo "volume 120000000 20000000 100000000 17% home"')
 tool('sw_vers','echo 27.0.1')
 tool('sysctl','if [ "$2" = hw.memsize ]; then echo 17179869184; else echo Apple M4; fi')
-tool('stat','exec /usr/bin/stat -c %s "$3"')
+tool('stat','if [ "$2" = "%d:%i" ]; then exec /usr/bin/stat -c %d:%i "$3"; fi; exec /usr/bin/stat -c %s "$3"')
 tool('open','echo "open $*"')
 tool('arch','exit 0')
 tool('codesign','exit 0')
@@ -188,4 +189,73 @@ assert any('|d3dmetal|' in l and l.endswith('steam.exe|||||||') for l in trace.s
 assert any('|wine|' in l and l.endswith('steam.exe||||1|||') for l in trace.splitlines())
 assert '65' in run('activity')
 assert 'MetalFX 1.5x' in run('activity')
-print('Passed')
+
+# Storage runs against only these fake bottles and an isolated stand-in
+# for the signed helper. Never send a fixture to the real system Trash.
+import fcntl
+drive=prefix/'Bottles/main'
+program=drive/'drive_c/Program Files/Acme/bin/Draw & Edit.EXE'
+program.parent.mkdir(parents=True)
+program.write_bytes(b'MZ')
+(program.parent/'Uninstall.exe').touch()
+(program.parent/'other.exe').symlink_to(program)
+(program.parent.parent/'alias').symlink_to(program.parent)
+assert run('programs').splitlines()==[str(program)]
+assert run('shortcuts',str(program)+'\n/missing/file.exe').strip()=='1'
+tool('ps','echo Finder')
+def inventory():
+    return {k:fields for k,*fields in [r.split('\t') for r in run('storage').splitlines()]}
+items=inventory()
+assert items['program'][1]=='Program Files/Acme'
+run('verifyEmpty',id='b-missing')
+assert 'present' in run('verifyEmpty',id='main',ok=False)
+assert 'present' in run('verifyEmpty',id='b-alternate',ok=False)
+assert 'other-b-alternate' in items and 'wine-intel' not in items
+assert int(items['drive'][0])>=int(items['steam32'][0])>0
+assert 'Invalid' in run('trash','../../',ok=False)
+assert 'Unknown' in run('trash','outside:10:20',ok=False)
+assert 'changed' in run('trash','drive:0:0',ok=False)
+req='steam32:'+items['steam32'][1]
+tool('ps','echo "/A Folder/Contents/MacOS/wineserver"')
+assert 'Quit' in run('trash',req,ok=False)
+tool('ps','echo "steam.exe"')
+assert 'Quit' in run('trash',req,ok=False)
+tool('ps','exit 1')
+assert 'Cannot check' in run('trash',req,ok=False)
+tool('ps','echo Finder')
+for lock in ['Engines/install.lock','Bottles/main.lock']:
+    with (prefix/lock).open('a') as stream:
+        fcntl.lockf(stream,fcntl.LOCK_EX,0,0,os.SEEK_SET)
+        assert 'already running' in run('trash',req,ok=False)
+assert 'missing' in run('trash',req,ok=False)
+assert steam.is_dir()
+linked=drive/'drive_c/Program Files/Steam'
+linked.symlink_to(steam)
+assert inventory()['steam64']==['unknown','none']
+assert 'changed' in run('trash','steam64:'+items['steam32'][1],ok=False)
+linked.unlink()
+tool(root/'MacOS/Drift','exit 1')
+assert 'could not move' in run('trash',req,ok=False)
+assert steam.exists()
+# Accept only the exact argument vector and item identity expected here.
+def simulated_move(kind,item):
+    key=inventory()[kind][1]
+    dest=root/('mock-trash-'+kind)
+    tool(root/'MacOS/Drift',f"""[ "$#" -eq 4 ] && [ "$1" = --trash-drift-item ] && [ "$2" = {kind} ] && [ "$3" = main ] && [ "$4" = "{key}" ] || exit 2
+mv "{item}" "{dest}" """)
+    assert 'Moved' in run('trash',kind+':'+key)
+    assert not item.exists() and dest.exists()
+    assert 'changed' in run('trash',kind+':'+key,ok=False)
+simulated_move('steam32',steam)
+assert program.exists() and runtime.exists()
+simulated_move('wine-arm',runtime.parent)
+assert program.exists() and runtimeB.exists()
+tool('sw_vers','echo 27.0')
+assert not run('inspect').splitlines()[3]
+simulated_move('log',prefix/'Logs/main.log')
+part=prefix/'Engines/arm64-16.0.zip.part'
+part.write_bytes(b'partial')
+simulated_move('partial-arm',part)
+simulated_move('drive',drive)
+assert (prefix/'Bottles/b-alternate').exists() and runtimeB.exists()
+print('Storage, cleanup, discovery, local shortcuts and engine checks passed.')

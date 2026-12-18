@@ -1,8 +1,9 @@
 'use strict';
 const $ = selector => document.querySelector(selector);
 const dialog = $('dialog');
-const navItems = { library: 'Library', settings: 'Bottle settings', checkup: 'Checkup', activity: 'Activity' };
+const navItems = { library: 'Library', storage: 'Storage', settings: 'Bottle settings', checkup: 'Checkup', activity: 'Activity' };
 const icons = {
+  storage:'M3 13h18v7H3z M3 13l3-9h12l3 9 M7 16.5h.1 M11 16.5h.1',
   checkup:'M2 12h5l3-8 4 16 3-8h5',
   library:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
   settings:'M4 6h7m4 0h5M4 17h4m4 0h8M15 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0M12 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0',
@@ -33,12 +34,10 @@ const btn = (act, label, glyph='', style='btn') =>
 const closeButton = '<button class="icon" data-act="close" aria-label="Close">'+icon('close')+'</button>';
 const call = (...argv) => window.webkit.messageHandlers.drift.postMessage(argv);
 const steam = {type:'steam', name:'Steam', key:'steam'};
-const firstGames = [
-  {type:'id',name:'It Takes Two',id:'2995920',edition:'Friend’s Pass'},
-  {type:'id',name:'It Takes Two',id:'1426210',edition:'Full game'}
-];
 const backends = {dxmt:'Mullion · DXMT',dxvk:'DXVK',vkd3d:'VKD3D + DXVK',d3dmetal:'D3DMetal',wine:'WineD3D'};
-let db = {active:'main', bottles:[{id:'main',name:'Games',graphics:'dxmt',games:firstGames}]};
+let db = {active:'main', bottles:[{id:'main',name:'Personal',graphics:'dxmt',games:[]}]};
+let filter='all', query='', discovered=[];
+const isGame=g=>g.type==='id'||g.type==='steam'||g.category==='game';
 let page = 'library', info, task='', pending=false, selected, filePath, notifyTimer, pulse, sequence=0;
 const bottle = () => db.bottles.find(item=>item.id===db.active);
 let lastScan=0, lastRaw='', renderedPage='', pollToken=0;
@@ -86,15 +85,24 @@ const storage=()=>info.free===null?'Space unavailable':size(info.free)+' free';
 async function refresh(scan=true,quiet=false) {
   const seq=++sequence;
   const id=db.active;
+  if(page==='storage'&&info&&id===info.id&&!scan) return scanStorage(seq,id);
   if(page==='checkup'&&info&&id===info.id) {
     info.results=null;
     render();
     try {
-      const report=await run('checkup');
+      const files=bottle().games.filter(g=>g.type==='exe');
+      const [report,missing]=await Promise.all([
+        run('checkup'),files.length?run('shortcuts',files.map(g=>g.path).join('\n')):''
+      ]);
       if(seq!==sequence || id!==db.active) return;
       info.results=report.trimEnd().split('\n').map(line=>line.split('\t'))
         .filter(([state,title,body])=>['ok','info','warn'].includes(state)&&title&&body);
       if(!info.results.length) throw new Error('The system check returned no details. Try again.');
+      if(files.length) {
+        const gone=missing.split('\n').filter(n=>/^\d+$/.test(n)&&files[n]).map(n=>files[n].name);
+        info.results.splice(1,0,gone.length?['warn','Missing shortcuts','Check the file locations for '+gone.join(', ')+'.']:
+          ['ok','Local shortcuts',files.length+' executable files found.']);
+      }
     } catch(error) {
       if(seq!==sequence || id!==db.active) return;
       info.results=[['warn','Could not finish',String(error.message||error)]];
@@ -111,12 +119,13 @@ async function refresh(scan=true,quiet=false) {
       info={...parseInfo(raw),id};
       lastRaw=raw;
     }
+    if(page==='storage') return scanStorage(seq,id);
     if(activity!==null) info.activity=activity.split('\n').filter(Boolean).reverse().join('\n');
   }
   render();
 }
 function cards() {
-  const games = [steam,...bottle().games];
+  const games = [...bottle().games,steam];
   const pinned=new Set(games.map(g=>g.id));
   for(const [id,name] of info.installed) {
     if(!pinned.has(id)) games.push({type:'id',name,id,auto:true});
@@ -130,14 +139,14 @@ function tileType(g) {
 }
 function badge(g) {
   const kind=tileType(g);
-  return `<span class="glyph ${kind}">${icon(kind==='steam'||kind==='pass'?kind:'game')}</span>`;
+  return `<span class="glyph ${kind}">${icon(kind==='steam'||kind==='pass'?kind:kind==='exe'&&!isGame(g)?'file':'game')}</span>`;
 }
 function tile(g,index) {
   const isClient=g.type==='steam', executable=g.type==='exe';
   const installed=isClient?info.client:info.installed.has(g.id);
-  const detail=g.edition||(isClient?'Windows client':executable?'Windows executable':'Steam game');
-  const taskName=installed||executable?(isClient?'Open':'Play'):isClient?'Set up':'View';
-  const marker=installed?'Installed':executable?'Local file':isClient?'Store':'Steam';
+  const detail=g.edition||(isClient?'Windows client':executable?(isGame(g)?'Local game':'Windows app'):'Steam game');
+  const taskName=installed||executable?(isClient||!isGame(g)?'Open':'Play'):isClient?'Set up':'View';
+  const marker=installed?'Installed':executable?'EXE':isClient?'Optional':'Steam';
   return `<article class="card">
     <div class="cardTop"><button aria-label="Details for ${esc(g.name)}" data-act="details" data-index="${index}" class="icon">${icon('more')}</button></div>
     <button class="cardMain" data-act="details" data-index="${index}">${badge(g)}
@@ -157,21 +166,47 @@ function hero() {
   } else if(!info.runtime) {
     tag='First launch';
     title='Set up Wine';
-    body='Install MetalSharp Wine to run Windows games on your Mac.';
+    body='Run Windows apps and games on your Mac with MetalSharp Wine.';
     controls=btn('install','Install Wine · '+size(info.total),'download','btn primary')+btn('engineInfo','Details','','text');
-  } else if(!info.client) {
-    tag='Steam for Windows';
-    title='Install Steam';
-    body='Keep the default install folder, then sign in to Steam. You can also open a local Windows game.';
-    controls=btn('steamSetup','Install Steam','download','btn primary')+btn('installer','Run installer','','text');
   } else {
-    tag=info.ready?'Windows client installed':'Steam for Windows';
-    title='Open Steam';
-    body='Launch your library or pick a game below. Sign in through Steam to install new games.';
-    controls=btn('steam','Open Steam','play','btn primary')+btn('installer','Run installer','','text');
+    tag=bottle().name+' · '+backends[bottle().graphics];
+    title='Windows workspace';
+    body=info.ready?'Run an installer or launch a Windows app. Save your favorites as shortcuts below.':'Choose an app, game or installer. Drift will prepare this Windows drive on first launch.';
+    controls=btn('installer','Run EXE or MSI','play','btn primary')+btn('discover','Find apps','folder','text');
   }
   return `<section class="hero"><div class="copy"><span class="kicker">${esc(tag)}</span><h2>${esc(title)}</h2>
     <p id="step">${esc(body)}</p><div class="row">${controls}</div></div></section>`;
+}
+function filteredCards() {
+  const search=query.trim().toLowerCase();
+  const result=cards().map((entry,i)=>{
+    if(filter!=='all'&&isGame(entry)!==(filter==='games')) return '';
+    if(search&&!(entry.name+' '+(entry.edition||'')).toLowerCase().includes(search)) return '';
+    return tile(entry,i);
+  }).join('');
+  return result||`<div class="empty"><h3>${search?'No matching shortcuts':'Add your first app'}</h3><p>${search?'Try another name or category.':'Choose an EXE or find software already installed in this bottle.'}</p>${search?'':btn('add','Add shortcut','add')}</div>`;
+}
+function libraryView() {
+  return hero()+`<div class="sectionTitle browse"><div class="filters" aria-label="Filter library">${
+    Object.entries({all:'All',apps:'Apps',games:'Games'}).map(([key,label])=>
+      `<button data-act="filter" data-filter="${key}" aria-pressed="${key===filter}">${label}</button>`).join('')
+  }</div><input type="search" aria-label="Search shortcuts" id="search" placeholder="Search shortcuts" value="${esc(query)}"></div>
+    <div class="cards">${filteredCards()}</div>
+    <div class="actions">${btn(info.client?'steam':'steamSetup',info.client?'Open Steam':'Install Steam','steam','tool')}${btn('reveal','Open C: drive','folder','tool')}${btn('uninstall','Uninstall apps','cube','tool')}${btn('guide','Quick guide','library','tool')}</div>`;
+}
+function pinDialog(path) {
+  filePath=path;
+  const value=path.split('/').pop().slice(0,-4);
+  modal('Add shortcut',`<label>Name<input id="name" maxlength="64" value="${esc(value.slice(0,64))}"></label>
+    <label>Category ${choice('category','Shortcut category',{app:'App',game:'Game'},filter==='games'?'game':'app')}</label>
+    <p class="path">${esc(path)}</p>`,btn('close','Cancel')+btn('pinExe','Save shortcut','','btn primary'));
+}
+async function findPrograms() {
+  const pinned=new Set(bottle().games.map(g=>g.path));
+  discovered=(await run('programs')).split('\n').filter(p=>p&&p.startsWith(info.folder+'/drive_c/')&&!pinned.has(p));
+  modal('Find apps',`<p>Available EXEs in the first two folder levels of Program Files. Select a file to pin it. Open only software you trust.</p>
+    ${discovered.length?'<div class="panel found">'+discovered.map((p,i)=>`<button class="option" data-act="pickProgram" data-index="${i}">${icon('file')}<div><h3>${esc(p.split('/').pop())}</h3><p>${esc(p.split('/drive_c/').pop())}</p></div>${icon('add')}</button>`).join('')+'</div>':'<p>No new executables found. Install an app or select a file manually.</p>'}`,
+    btn('chooseExe','Choose EXE','folder')+btn('installer','Run EXE or MSI','play','btn primary'));
 }
 function setting(title,detail,control) {
   return `<div class="setting"><div><h3>${esc(title)}</h3><p>${esc(detail)}</p></div>${control}</div>`;
@@ -185,7 +220,7 @@ function choice(id,title,options,current) {
 }
 function checkup() {
   const title=`<div class="sectionTitle"><h2>${esc(bottle().name)}</h2>${info.results?btn('refresh','Run again','refresh'):''}</div>`;
-  if(!info.results) return title+'<p class="scanning" role="status">Checking this Mac, the Wine signature and your Steam library…</p>';
+  if(!info.results) return title+'<p class="scanning" role="status">Checking this Mac, Wine, local shortcuts and Steam…</p>';
   const warnings=info.results.filter(row=>row[0]==='warn').length;
   const text=warnings?(warnings===1?'1 item to review':warnings+' items to review'):'Local checks complete';
   const labels={ok:'Passed',warn:'Review',info:'Info'};
@@ -199,9 +234,9 @@ function settings() {
   const b=bottle();
   const select=choice('graphics','Graphics backend',backends,b.graphics);
   return `<h2>${esc(b.name)}</h2><section class="panel">
-    ${setting('Bottle name','Each bottle keeps its own Windows drive and game settings.',btn('rename','Rename'))}
-    ${setting('Graphics','Start with DXMT for It Takes Two. After any graphics change, exit Steam and reopen it from Library.',select)}
-    ${canLimit(b)?setting('Frame limit','A lower cap can reduce power use. Try 60 FPS first, or 30 for longer sessions.',choice('fps','Frame limit',{'0':'Game default','30':'30 FPS','60':'60 FPS','120':'120 FPS'},limit(b))):''}
+    ${setting('Bottle name','Each bottle keeps its own Windows drive, shortcuts and display settings.',btn('rename','Rename'))}
+    ${setting('Graphics','DXMT is the default. Restart affected apps and Steam after changing graphics.',select)}
+    ${canLimit(b)?setting('Frame limit','A lower cap can reduce power use. Try 60 FPS first, or 30 for longer sessions.',choice('fps','Frame limit',{'0':'App default','30':'30 FPS','60':'60 FPS','120':'120 FPS'},limit(b))):''}
     ${b.graphics==='dxmt'?setting('MetalFX upscaling','Render at a lower resolution. Turn this off if menus or fine details look soft.',choice('upscale','MetalFX upscaling',{off:'Off',on:'1.5× spatial'},scaling(b)?'on':'off')):''}
     ${setting('Metal HUD','Show frame rate and GPU timing in supported games.',choice('hud','Metal HUD',{off:'Off',on:'On'},b.hud?'on':'off'))}
   </section><h2>Windows tools</h2><section class="panel">
@@ -210,8 +245,8 @@ function settings() {
     ${setting('Running apps','Force quit all Windows apps in this bottle.',btn('confirmStop','Stop apps','stop','btn red'))}
   </section><h2>This Mac</h2><section class="panel">
     ${setting('MetalSharp Wine',info.runtime||'Install Wine to start using Windows apps.',btn('engineInfo','Details'))}
-    ${setting('Storage',storage()+' on your Drift volume. Use Steam’s Storage settings for games on external drives.',btn('folder','Drift data','folder'))}
-    ${setting('Drift 1.2','Apple silicon · macOS '+info.os,btn('guide','Quick guide'))}
+    ${setting('Storage',storage()+' on your Drift volume. Use Steam’s Storage settings for games on external drives.',btn('storage','Manage storage','storage'))}
+    ${setting('Drift 1.3','Apple silicon · macOS '+info.os,btn('guide','Quick guide'))}
   </section>`;
 }
 function render() {
@@ -222,17 +257,15 @@ function render() {
     `<button class="${b.id===db.active?'active':''}" data-act="switch" data-id="${b.id}" title="${esc(b.name)}"><span class="cube">${icon('cube')}</span><span class="clip">${esc(b.name)}</span></button>`).join('');
   $('#system').innerHTML=`<strong>${icon('chip')}${esc(info.chip)}</strong><div>macOS ${esc(info.os)}</div><div>${storage()}</div>`;
   $('#top').innerHTML=`<h1>${navItems[page]}</h1><div class="group">
-    <button class="icon" data-act="refresh" aria-label="Refresh" title="Check for installed games">${icon('refresh')}</button>
-    ${page==='library'?btn('add','Add game','add','btn solid'):btn('library','Back to library')}</div>`;
+    <button class="icon" data-act="refresh" aria-label="Refresh" title="Refresh this view">${icon('refresh')}</button>
+    ${page==='library'?btn('add','Add shortcut','add','btn solid'):btn('library','Back to library')}</div>`;
   if(page==='settings') $('#view').innerHTML=settings();
   if(page==='checkup') $('#view').innerHTML=checkup();
   if(page==='activity') $('#view').innerHTML=`<h2>${esc(bottle().name)}</h2>
     <section class="panel">${setting('Bottle log','Recent launch requests and exit codes. The complete log includes Wine output.',btn('logs','Open log','file'))}</section>
     <pre class="code">${esc(info.activity||'No launch requests in this bottle yet.')}</pre>`;
-  if(page==='library') $('#view').innerHTML=hero()+`
-    <div class="sectionTitle"><h2>Shortcuts</h2><span class="clip">${esc(bottle().name)} · ${esc(backends[bottle().graphics])}</span></div>
-    <div class="cards">${cards().map(tile).join('')}</div>
-    <div class="actions">${btn('installer','Run installer','file','tool')}${btn('reveal','Open C: drive','folder','tool')}${btn('settings','Bottle settings','settings','tool')}${btn('guide','Quick guide','library','tool')}</div>`;
+  if(page==='library') $('#view').innerHTML=libraryView();
+  if(page==='storage') $('#view').innerHTML=storagePage();
   if(changed) {
     $('main').scrollTop=0;
     $('#toast').hidden=true;
@@ -241,7 +274,7 @@ function render() {
   controlsBusy(Boolean(task));
 }
 function controlsBusy(busy) {
-  for(const control of document.querySelectorAll('aside button,main button,main select')){
+  for(const control of document.querySelectorAll('aside button,main button,main select,main input')){
     control.disabled=busy&&control.dataset.act!=='pause';
   }
 }
@@ -253,10 +286,10 @@ function engineInfo() {
   modal('MetalSharp Wine',body+`<p>${detail}</p>`,btn('help','Release page','link')+(info.runtime?btn('close','Done','','btn solid'):btn('install','Install Wine','download','btn primary')));
 }
 function guide() {
-  modal('Quick guide',`<p><b>Steam games</b></p><p>Install Wine and Windows Steam from Library. Keep Steam’s default folder and sign in through its own window. Click Refresh after installation.</p>
-    <p><b>It Takes Two</b></p><p>Choose Friend’s Pass for a free first chapter or to join a friend who owns the game. Both editions list 50 GB. Open the store page, install, then play through Steam.</p>
-    <p><b>Local games</b></p><p>Use Run installer for a setup file. After installing, use Add game to save a shortcut to the game’s EXE. Bottles keep separate settings, but Wine programs can still access your files.</p>
-    <p><b>External storage</b></p><p>In Windows Steam, open Settings → Storage and add a folder under Z:\\Volumes\\YourDrive.</p>`,btn('close','Got it','','btn solid'));
+  modal('Quick guide',`<p><b>Windows apps</b></p><p>Install Wine, then choose Run EXE or MSI. Use Find apps after setup or Add shortcut to pin a program. Wine can access your Mac files. Use trusted software.</p>
+    <p><b>Games</b></p><p>Choose Games for Steam and local games. Install Steam in its default folder, sign in and refresh. Add a game using its store link or Steam ID.</p>
+    <p><b>Bottles</b></p><p>Use + for separate Windows drives. Each bottle has its own settings and shortcuts. Wine is shared.</p>
+    <p><b>Cleanup</b></p><p>Unpin removes a shortcut. Manage installed apps, Steam folders, Wine and logs in Storage.</p>`,btn('close','Got it','','btn solid'));
 }
 function details(g) {
   selected=g;
@@ -269,7 +302,7 @@ function details(g) {
     actions=btn('store','Steam store','link')+btn('play',info.installed.has(g.id)?'Play':'Launch in Steam','play','btn primary');
   } else {
     text=g.path;
-    actions=btn('file','Play','play','btn primary');
+    actions=btn('categoryToggle',isGame(g)?'Mark as app':'Mark as game')+btn('file',isGame(g)?'Play':'Open','play','btn primary');
   }
   const remove=g.type!=='steam'&&!g.auto?btn('remove','Unpin','','text'):'';
   modal(g.name, badge(g)+`<p>${esc(text)}</p>`,remove+actions);
@@ -333,11 +366,12 @@ function needEngine() {
   engineInfo();
   return true;
 }
-function addGame(){
-  modal('Add a game',`<p>Save a shortcut in ${esc(bottle().name)}.</p><div class="panel">
-    ${option('chooseExe','Windows game','Choose a game’s .exe file.','game')}
+function addShortcut(){
+  modal('Add shortcut',`<p>Save a shortcut in ${esc(bottle().name)}.</p><div class="panel">
+    ${option('chooseExe','Local app or game','Choose an .exe file and a category.','file')}
+    ${option('discover','Find installed apps','Look in this bottle’s Program Files folders.','folder')}
     ${option('addId','Steam game','Enter its store URL or app ID.','steam')}
-    ${option('installer','Run installer','Open a setup .exe or .msi once.','file')}</div>`);
+    ${option('installer','Run EXE or MSI','Open a setup .exe or .msi once.','file')}</div>`);
 }
 function nameDialog(title,act,placeholder,value='') {
   modal(title,`<label>Name<input id="name" maxlength="64" placeholder="${esc(placeholder)}" value="${esc(value)}"></label>`,
@@ -371,18 +405,18 @@ async function chooseFile(install) {
   const item=await call('choose');
   if(!item) return;
   if(!/\.(exe|msi)$/i.test(item)||(!install&&!/\.exe$/i.test(item))) {
-    throw new Error(install?'Choose an EXE or MSI installer.':'Choose a game EXE. For an MSI, choose Run installer.');
+    throw new Error(install?'Choose an EXE or MSI installer.':'Choose an EXE for your shortcut. For an MSI, use Run EXE or MSI.');
   }
   if(install) {
-    await work('Starting installer','file',item);
+    await work('Opening Windows file','file',item);
   } else {
-    filePath=item;
-    nameDialog('Pin Windows game','pinExe','Game name',item.split('/').pop().slice(0,-4));
+    pinDialog(item);
   }
 }
 function pin(item) {
   const duplicate=bottle().games.some(g=>item.type==='id'?g.id===item.id:g.path===item.path);
-  if(duplicate) throw new Error('This game already has a shortcut in the selected bottle.');
+  if(duplicate) throw new Error('This shortcut already exists in the selected bottle.');
+  filter='all'; query='';
   return updateLibrary(()=>bottle().games.push(item));
 }
 async function dispatch(act,button) {
@@ -395,9 +429,10 @@ async function dispatch(act,button) {
   if(task) return;
   if(act==='close') return dialog.close();
   if(act in navItems) {
+    if(act==='storage'&&page==='storage'&&scanning) return;
     page=act;
     dialog.close();
-    if(act==='checkup') {
+    if(act==='checkup'||act==='storage') {
       refresh(false).catch(showError);
       return;
     }
@@ -405,6 +440,10 @@ async function dispatch(act,button) {
   }
   if(act==='refresh') {
     dialog.close();
+    if(page==='storage') {
+      if(!scanning) refresh(true).catch(showError);
+      return;
+    }
     if(page==='checkup') {
       if(info.results) refresh(false).catch(showError);
       return;
@@ -414,11 +453,36 @@ async function dispatch(act,button) {
   }
   if(act==='engineInfo') return engineInfo();
   if(act==='guide') return guide();
-  if(act==='add') return addGame();
-  if(act==='new') return nameDialog('New bottle','create','e.g. Co-op games');
+  if(act==='add') return addShortcut();
+  if(act==='filter') {
+    filter=button.dataset.filter;
+    document.querySelectorAll('[data-filter]').forEach(el=>el.setAttribute('aria-pressed',el===button));
+    $('.cards').innerHTML=filteredCards();
+    return;
+  }
+  if(act==='categoryToggle') {
+    filter='all';
+    return updateLibrary(()=>selected.category=isGame(selected)?'app':'game');
+  }
+  if(['forget','forgetConfirmed'].includes(act)) {
+    if(page!=='storage'||db.active==='main'||!disk||disk.some(r=>r.kind==='drive')) return;
+    if(act==='forget') return modal('Remove '+bottle().name+'?',`<p>This removes the bottle’s settings and ${bottle().games.length} saved shortcuts from Drift. Files and logs stay on disk. This change cannot be undone in Drift.</p>`,btn('close','Cancel')+btn('forgetConfirmed','Remove bottle','','btn red'));
+    await run('verifyEmpty');
+    page='library'; filter='all'; query='';
+    return updateLibrary(()=>{
+      db.bottles=db.bottles.filter(b=>b.id!==db.active);
+      db.active=db.bottles[0].id;
+    });
+  }
+  if(act==='confirmTrash') return confirmRemoval(button.dataset.kind);
+  if(act==='commitTrash') return moveToTrash();
+  if(act==='discover') return findPrograms();
+  if(act==='pickProgram') return pinDialog(discovered[Number(button.dataset.index)]);
+  if(act==='new') return nameDialog('New bottle','create','e.g. Office or Games');
   if(act==='rename') return nameDialog('Rename bottle','changeName','Bottle name',bottle().name);
-  if(act==='switch') {
-    page='library';
+  if(act==='switch'||act==='inspectBottle') {
+    filter='all'; query='';
+    page=act==='switch'?'library':'storage';
     return updateLibrary(()=>db.active=button.dataset.id);
   }
   if(act==='create'||act==='changeName') {
@@ -432,7 +496,7 @@ async function dispatch(act,button) {
       else {
         const id='b-'+Array.from(crypto.getRandomValues(new Uint8Array(16)), byte=>byte.toString(16).padStart(2,'0')).join('');
         db.bottles.push({id,name,graphics:'dxmt',games:[]});
-        db.active=id;
+        filter='all'; query=''; db.active=id;
         page='library';
       }
     });
@@ -444,7 +508,7 @@ async function dispatch(act,button) {
   if(act==='pinId'||act==='pinExe') {
     const name=$('#name').value.trim();
     if(!name) return $('#name').focus();
-    if(act==='pinExe') return pin({type:'exe',name,path:filePath});
+    if(act==='pinExe') return pin({type:'exe',name,path:filePath,category:$('#category').value});
     const match=$('#appid').value.trim().match(/^(?:(?:https?:\/\/)?store\.steampowered\.com\/app\/)?([1-9][0-9]{0,9})(?:[/?#].*)?$/i);
     if(!match) {
       $('#appid').setCustomValidity('Use a number or a Steam store game URL.');
@@ -456,7 +520,7 @@ async function dispatch(act,button) {
   }
   if(act==='remove') {
     await updateLibrary(()=>bottle().games=bottle().games.filter(item=>item!==selected));
-    return notify('Shortcut unpinned. Installed Steam games still appear automatically.');
+    return notify('Shortcut removed. Installed files are unchanged.');
   }
   if(act==='details'||act==='launch') {
     selected=cards()[Number(button.dataset.index)];
@@ -478,7 +542,7 @@ async function dispatch(act,button) {
     return run('reveal');
   }
   const names={init:'Preparing bottle',cfg:'Opening settings',uninstall:'Opening uninstaller',steamSetup:'Starting Steam setup',
-               steam:'Starting Steam',store:'Opening Steam store',play:'Starting game',file:'Starting game',stop:'Stopping apps'};
+               steam:'Starting Steam',store:'Opening Steam store',play:'Starting game',file:'Starting app',stop:'Stopping apps'};
   if(names[act]) {
     const value=act==='file'?selected.path:['play','store'].includes(act)?selected.id:'';
     return work(names[act],act,value);
@@ -493,13 +557,19 @@ document.addEventListener('click',async event=>{
   catch(error) { showError(error); }
   finally { if(!pause) pending=false; }
 });
+document.addEventListener('input',event=>{
+  if(event.target.id==='search'&&page==='library') {
+    query=event.target.value;
+    $('.cards').innerHTML=filteredCards();
+  }
+});
 document.addEventListener('change',async event=>{
   const {id,value}=event.target;
   if(!['graphics','fps','upscale','hud'].includes(id)||pending||task) return;
   pending=true;
   try {
     await updateLibrary(()=>bottle()[id]=['upscale','hud'].includes(id)?value==='on':value);
-    notify('Exit Windows Steam and reopen it from Library to apply changes.');
+    notify('Restart affected apps and Steam to apply changes.');
   } catch(error) { showError(error); }
   finally { pending=false; }
 });
@@ -510,7 +580,7 @@ document.addEventListener('keydown',event=>{
   }
 });
 window.addEventListener('focus',()=>{
-  if(info&&!dialog.open&&!pending&&!task&&page!=='checkup'&&Date.now()-lastScan>4000)
+  if(info&&!dialog.open&&!pending&&!task&&page!=='checkup'&&page!=='storage'&&Date.now()-lastScan>4000)
     refresh(true,true).catch(showError);
 });
 async function start() {

@@ -17,7 +17,7 @@ def render():
     document = (web / "index.html").read_text(encoding="utf-8")
     css = (web / "ui.css").read_text(encoding="utf-8")
     css = css.replace("@@LAKE_PNG@@", encode((app / "lake.png").read_bytes()))
-    js = (web / "app.js").read_text(encoding="utf-8")
+    js = "\n".join((web / file).read_text(encoding="utf-8") for file in ("storage.js","app.js"))
     for label, content in [("SCRIPT", js), ("STYLE", css)]:
         if "</" + label.lower() in content.lower():
             raise ValueError("Unexpected closing tag inside " + label)
@@ -33,7 +33,7 @@ def render():
 def pack(output):
     page = render()
     output.mkdir(parents=True, exist_ok=True)
-    for resource in ("engine.zsh", "lake.png", "Drift.icns"):
+    for resource in ("engine.zsh", "storage.zsh", "lake.png", "Drift.icns"):
         shutil.copy2(ROOT / "App" / resource, output / resource)
     (output / "index.html").write_bytes(page)
 

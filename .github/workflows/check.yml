@@ -27,7 +27,7 @@ jobs:
       - run: node tests/ui.cjs
       - run: WEBKIT=1 node tests/ui.cjs
   build:
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
@@ -35,3 +35,14 @@ jobs:
           persist-credentials: false
       - name: Compile, ad hoc sign and verify the Apple silicon app
         run: /bin/zsh Build.command
+      - name: Check native storage and Trash with an isolated fixture
+        run: /bin/zsh tests/test_mac.zsh
+      - name: Package and verify the extracted Mac app
+        run: /bin/zsh tools/package.zsh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Drift-Apple-silicon
+          path: dist/Drift-Mac-*.zip
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0

@@ -1,108 +1,51 @@
-Drift 1.2   /   Release checkup                             17 Dec 2026
-======================================================================
+Drift 1.3  /  Preview checks                         18 December 2026
+=====================================================================
 
-Scope
------
+The test data was disposable. No user installations or saves were opened.
 
-This is a release test report. The tests ran on Linux, with the Mac
-bridge and Wine commands simulated. Your installed Mac files were outside
-the test environment. For live results, select your bottle and click
-Checkup. In Quick Start, Checkup reports on the default bottle only.
+Passed before packaging
+-----------------------
 
-What changed
-------------
+• Verified the bundle ID, preferences key, bottle paths, embedded assets,
+  script and style hashes, launcher version and shell / JavaScript syntax.
+• Ran the offline interface in Chromium and WebKit. Each completed 60
+  simulated native requests in the main scenario. The initial sequence
+  used six Library scans and zero Storage scans. Both the compact and
+  regular window layouts were exercised.
+• A separate 1,000-entry Steam library preserved its pinned shortcut
+  without duplicating the installed title or rewriting preferences.
+  Tested startup failure handling, search, category changes, discovery,
+  shortcut checks, bottle switching, confirmation and cancellation.
+• Checked Wine installation, checksum and signature failures, interrupted
+  downloads, EXE and MSI launches, Steam requests and graphics options
+  with a simulated runtime. These tests did not download or run Wine.
+• Used temporary folders to exercise locks, running-process detection,
+  linked folders, unknown targets, stale identities and missing helpers.
+  Simulated moving Steam, Wine, logs, a partial download and a drive.
+  External Wine and an unrelated bottle stayed in place.
+• On a GitHub-hosted Apple silicon macOS 26 runner, compiled and verified
+  the native app. The storage test measured a synthetic Steam folder,
+  rejected a stale and an unknown request, and sent a synthetic log to
+  the system Trash. The sample Steam folder remained intact.
 
-Drift keeps its existing application ID, preferences, bottle paths and
-MetalSharp Wine 16.0 download. The optional controls start at Game default
-with MetalFX and the Metal HUD off. No system settings or Steam download
-regions are changed. Drift never removes shader caches or game folders.
+Performance
+-----------
 
-Library scans now run on first load, setup, bottle switches, explicit
-refreshes and eligible focus events. Editing shortcuts, changing graphics
-and launching an installed game reuse the current scan. A set of pinned
-Steam IDs replaces repeated searches through the full list. The normal
-launch path leaves the library visible and preserves its scroll position.
+Storage runs on demand. One directory walk measures the selected drive
+and its Steam and Program Files subfolders. The app never adds those
+subfolders a second time to the measured total. The Library filters its
+in-memory list without launching another scan for each keystroke.
+No improvement in game frame rate or Wine compatibility is claimed.
 
-Wine progress checks no longer query macOS and CPU data on every tick.
-Only one Library progress request runs at a time. Interrupted transfers
-retain partial data across temporary server errors. An invalid resume
-range can still require a fresh transfer. This applies to Drift's Wine
-installer. Steam manages its own game downloads.
+Still to check with real software
+---------------------------------
 
-Measurements
-------------
+Everyday desktop use, actual Wine install, Steam sign-in and
+downloads, specific Windows applications, gameplay, save recovery and
+graphics performance require testing on a Mac. The tests do not establish
+compatibility with every app or Mac. Keep a backup before using cleanup.
 
-Same simulated workflow on Chromium, including setup, a Steam game and
-store launch, pinning and opening an EXE, shortcut changes, a second
-bottle, a graphics change, Activity and switching back.
-
-                                          Drift 1.1     Drift 1.2
-  Library scans                                  15             6
-  Requests to the native bridge                  31            22
-
-The progress helper took a median 7.61 ms in 1.1 and 2.19 ms in 1.2
-in the final Linux run. Each version ran 101 times in alternating order
-after eight warmups, reading the same simulated download size. Mac
-utilities were simulated. These numbers measure the local launcher only.
-Network speed, in-game FPS, battery life and temperature were unmeasured.
-
-Checks passed
--------------
-
-• Compiled the arm64 host with warnings treated as errors. Checked the
-  Mach-O target, macOS 15 minimum, framework paths and app identifier.
-• Ran the library workflow in Linux WebKit and Chromium, including the
-  startup handshake, helper errors, local-only assets, setup, Steam URLs,
-  EXE shortcuts, settings persistence and isolation between bottles.
-• Loaded a 1.1-style saved library with 1,000 simulated Steam titles.
-  Confirmed duplicate filtering and no preference write on first launch.
-• Exercised both Wine architecture selections, launch arguments for all
-  five graphics backends, HUD and upscaling, frame limits, Rosetta error
-  reporting, Windows drive creation and MSI and EXE dispatch.
-• Tested download pause and resume, an overlapping install, HTTP 503 and
-  416 responses, checksum and signature failure paths, and staging cleanup.
-  Compared both configured archive sizes, URLs and SHA-256 pins with the
-  publisher's 16.0 release metadata. No real Wine archive was installed.
-• Tested local diagnostics with missing game directories, an unreadable
-  manifest, a missing runtime, low space, a simulated bad signature and
-  an empty Steam executable. The healthy test left fixture files unchanged.
-• Checked the ad hoc signature's code pages and resource hashes, ZIP
-  contents, CRCs and executable permissions. Apple has not notarized Drift.
-
-Using Checkup
--------------
-
-Checkup runs on demand. It checks available storage on the Drift volume,
-memory size, macOS, Rosetta execution where applicable, the Wine bundle
-signature and executables, Windows drive access, Steam installation and
-default library game folders. Both editions of It Takes Two are recognized.
-An Info row describes what Drift found. Review highlights a potential issue.
-
-A folder match cannot establish file integrity. External Steam libraries
-and custom installation paths may be invisible to Drift. To investigate
-a crash, open Windows Steam, right-click the game, then choose Properties
-→ Installed Files → Verify integrity of game files. Checkup does not
-test your Steam login, Steam servers, online co-op, controllers or FPS.
-
-To compare performance, start from your working settings. Repeat the
-same scene after warmup with Metal HUD on. Change one option, exit Steam,
-relaunch it from Drift and repeat. Keep the setting only if the result
-is better for you. Quick Start always uses default DXMT launch options.
-
-Research and reference links
-----------------------------
-
-MetalSharp Wine 16.0 release and runtime information
-https://github.com/metalsharp/MetalSharp-Wine/releases/tag/v16.0
-https://github.com/metalsharp/MetalSharp-Wine/blob/main/docs/USAGE.md
-
-Graphics settings and how Steam passes them to games
-https://github.com/metalsharp/MetalSharp-Wine/blob/main/docs/OPTIONS.md
-https://github.com/metalsharp/MetalSharp-Wine/blob/main/docs/stores/steam.md
-
-Apple Metal Performance HUD
-https://developer.apple.com/documentation/xcode/customizing-metal-performance-hud
-
-Valve shared components and game file checks
-https://partner.steamgames.com/doc/features/common_redist
-https://help.steampowered.com/en/faqs/view/0C48-FCBD-DA71-93EB
+For your own Mac, select each bottle and click Checkup. Review disk space,
+Wine, Windows drive access and missing local files. Use Steam's file
+verification for individual games. Activity records launch requests.
+A launch request alone cannot confirm that the program window appeared.
