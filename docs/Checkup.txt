@@ -8,7 +8,7 @@ Passed before packaging
 
 • Verified the bundle ID, preferences key, bottle paths, embedded assets,
   script and style hashes, launcher version and shell / JavaScript syntax.
-• Ran the offline interface in Chromium and WebKit. Each completed 57
+• Ran the offline interface in Chromium and WebKit. Each completed 60
   simulated native requests in the main scenario. The initial sequence
   used six Library scans and zero Storage scans. Both the compact and
   regular window layouts were exercised.
@@ -40,7 +40,7 @@ No improvement in game frame rate or Wine compatibility is claimed.
 Still to check with real software
 ---------------------------------
 
-The native graphical window, actual Wine install, Steam sign-in and
+Everyday desktop use, actual Wine install, Steam sign-in and
 downloads, specific Windows applications, gameplay, save recovery and
 graphics performance require testing on a Mac. The tests do not establish
 compatibility with every app or Mac. Keep a backup before using cleanup.

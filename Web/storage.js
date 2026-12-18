@@ -13,7 +13,15 @@ const components = {
   'old-log':['Previous bottle log','This moves the older diagnostic log for this bottle.'],
   'download-log':['Wine download log','This moves the shared Wine installation log.']
 };
-let disk=null, cleanup=null, scanning=false;
+let disk=null, cleanup=null, scanning=0;
+const driveScans=new Map();
+function measureStorage(id) {
+  if(!driveScans.has(id)) {
+    const request=run('storage').finally(()=>driveScans.delete(id));
+    driveScans.set(id,request);
+  }
+  return driveScans.get(id);
+}
 function formatKB(kb) {
   if(kb===null) return 'Size unavailable';
   if(kb<1024) return kb+' KiB';
@@ -22,10 +30,10 @@ function formatKB(kb) {
 }
 async function scanStorage(seq,id) {
   disk=null;
-  scanning=true;
+  scanning=seq;
   render();
   try {
-    const raw=await run('storage');
+    const raw=await measureStorage(id);
     if(seq!==sequence||id!==db.active) return;
     const rows=[];
     for(const line of raw.split('\n')) {
@@ -43,7 +51,7 @@ async function scanStorage(seq,id) {
   } catch(error) {
     if(seq===sequence&&id===db.active) showError(error);
   } finally {
-    scanning=false;
+    if(scanning===seq) scanning=0;
     if(seq===sequence&&id===db.active) render();
   }
 }

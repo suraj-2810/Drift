@@ -198,6 +198,17 @@ await hit('library')
 await p.waitForTimeout(155)
 assert.equal(await p.textContent('h1'),'Library')
 assert.equal(await p.locator('.meter').count(),0)
+// Re-enter Storage during a pending scan. It must reuse the request
+// and render the active view without overwriting the next page.
+assert.deepEqual(await p.evaluate(async()=>{
+  const start=window.ops.length
+  const click=name=>document.querySelector('#nav [data-act='+name+']').click()
+  const tick=()=>new Promise(r=>setTimeout(r,1))
+  click('storage');await tick();click('library');await tick();click('storage');await tick()
+  return [document.querySelector('h1').textContent,window.ops.slice(start).filter(a=>a[0]==='storage').length]
+}),['Storage',1])
+await p.waitForSelector('.meter')
+await hit('library')
 await p.evaluate(()=>window.emptyDrive=true)
 await hit('storage')
 await p.waitForSelector('.meter')

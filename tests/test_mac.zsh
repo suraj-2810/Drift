@@ -28,3 +28,13 @@ if "$binary" --trash-drift-item bad "$id" "$key"; then exit 1; fi
 run_drift trash "log:$key"
 [[ ! -e "$log" && -f "$steam/steam.exe" ]] || exit 1
 print 'Native storage and Trash smoke test passed.'
+
+# Run the native window in an instrumented copy. Leave the signed build intact.
+probe="$HOME/PreviewTest.app"
+ditto "$PWD/${bundle[1]:h}" "$probe"
+mkdir -p "$base/Bottles/main/drive_c"
+touch "$base/Bottles/main/system.reg"
+xcrun clang -arch arm64 -mmacosx-version-min=15.0 -fobjc-arc -fblocks -O2 \
+  -framework Cocoa -framework WebKit tests/native_ui.m -o "$probe/Contents/MacOS/Drift"
+codesign --force --sign - "$probe"
+"$probe/Contents/MacOS/Drift"

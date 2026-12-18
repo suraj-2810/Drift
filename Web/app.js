@@ -429,7 +429,7 @@ async function dispatch(act,button) {
   if(task) return;
   if(act==='close') return dialog.close();
   if(act in navItems) {
-    if(act==='storage'&&scanning) return;
+    if(act==='storage'&&page==='storage'&&scanning) return;
     page=act;
     dialog.close();
     if(act==='checkup'||act==='storage') {
@@ -441,7 +441,7 @@ async function dispatch(act,button) {
   if(act==='refresh') {
     dialog.close();
     if(page==='storage') {
-      if(!scanning) refresh(false).catch(showError);
+      if(!scanning) refresh(true).catch(showError);
       return;
     }
     if(page==='checkup') {
