@@ -130,3 +130,42 @@ input{width:100%;margin-top:8px;padding:0 11px;font-size:14px;font-weight:400;us
  .hero .btn{padding:0 12px}
  .tool{padding:0 7px}
 }
+
+/* Library and storage */
+.kicker,.sectionTitle h2,.found h3{overflow-wrap:anywhere}
+.hero .copy{width:min(65%,470px)}
+.hero .kicker{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.filters{display:flex;background:var(--panel);border:1px solid var(--border);padding:4px;border-radius:11px;gap:3px}
+.filters button{font-size:13px;min-width:60px;padding:7px 13px;color:#bbbcc4;border-radius:7px}
+.filters button[aria-pressed=true]{color:white;background:#373941}
+.filters button:hover{color:white}
+.browse{margin-top:22px}
+#search{margin:0;width:clamp(170px,24vw,290px);height:38px;background:#191a20;font-size:13px}
+.empty{grid-column:1/-1;text-align:center;padding:27px;background:var(--panel);border:1px dashed #3a3b45;border-radius:14px}
+.empty p{margin:7px 0 12px}
+#category{margin-left:12px}
+.path{font:12px/1.6 ui-monospace,monospace;margin-top:18px}
+.found{max-height:44vh;overflow:auto}
+.found h3,.found p{text-align:left}
+.meter{padding:22px}
+.meter .sectionTitle{margin:0}
+.meter .sectionTitle span{color:#c2c3cc;font-size:13px}
+svg.diskBar{display:block;width:100%;height:16px;background:#32333d;border-radius:5px;margin:19px 0 15px}
+.legend,.legend span{display:flex;align-items:center;flex-wrap:wrap;gap:9px;color:#bdbec9;font-size:12px}
+.legend{gap:13px 24px}
+.legend svg{width:10px;height:10px}
+.legend b{color:#fff;font-weight:550}
+.meter p{margin-top:17px;font-size:12px}
+.emptyRow{padding:18px 21px}
+#view>.sectionTitle:first-child{margin-top:0}
+@media (max-height:660px){
+ aside{padding-top:13px;padding-bottom:13px}
+ .brand{margin-bottom:16px}
+ .sidehead{margin-top:12px;padding-top:10px}
+ nav button{height:36px}
+ #system{padding-top:10px}
+}
+
+.breakdown summary{cursor:pointer;padding:17px 21px;color:#d3d4df;font-size:13px}
+.breakdown .setting{padding:12px 21px;border-top:1px solid var(--border)}
+.breakdown .setting h3,.breakdown .setting b{font-size:13px}

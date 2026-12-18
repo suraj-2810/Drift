@@ -153,6 +153,42 @@ if [[ "$action" == inspect ]]; then
   exit 0
 fi
 
+# Discover local executables on request. Avoid deep walks, link targets,
+# Steam game trees and known maintenance tools. This never launches a file.
+if [[ "$action" == programs ]]; then
+  count=0
+  for root in "$prefix/drive_c/Program Files" "$prefix/drive_c/Program Files (x86)"; do
+    [[ -d "$root" && "${root:A}" == "$root" ]] || continue
+    for dir in "$root" "$root"/*(N/); do
+      case "${dir:t:l}" in
+        steam|"common files"|"windows nt"|"internet explorer"|"windows media player") continue ;;
+      esac
+      dirs=("$dir")
+      [[ "$dir" == "$root" ]] || dirs+=("$dir"/*(N/))
+      for sub in "${dirs[@]}"; do
+        for exe in "$sub"/*.[eE][xX][eE](N.); do
+          [[ -r "$exe" && "$exe" != *[[:cntrl:]]* ]] || continue
+          case "${exe:t:l}" in
+            unins*|*uninstall*|*setup*|*crash*|*updater*|*helper*|*redist*) continue ;;
+          esac
+          print -r -- "$exe"
+          (( ++count >= 200 )) && exit 0
+        done
+      done
+    done
+  done
+  exit 0
+fi
+if [[ "$action" == shortcuts ]]; then
+  # Only return indexes of missing EXEs, never the contents of a file.
+  index=0
+  for exe in "${(@f)argument}"; do
+    [[ -f "$exe" && -r "$exe" ]] || print -r -- "$index"
+    (( ++index ))
+  done
+  exit 0
+fi
+
 # On demand only. No network calls, launches, registry changes or game writes.
 if [[ "$action" == checkup ]]; then
   report() {
@@ -257,11 +293,10 @@ if [[ "$action" == checkup ]]; then
   if (( ${#editions} )); then
     edition=${(j: + :)editions}
     report ok "It Takes Two" "$edition · Installation folder found in the default library."
-  else
-    report info "It Takes Two" "No matching folder in the default library. Check Steam for external installs."
   fi
   if [[ "$argument" == summary ]]; then
-    print -rl -- "$machine" "$disk · $wineState · $translation" "$driveState · $steamState · $games" "It Takes Two · $edition"
+    print -rl -- "$machine" "$disk · $wineState · $translation" "$driveState · $steamState · $games"
+    (( ${#editions} )) && print -r -- "It Takes Two · $edition"
   fi
   exit 0
 fi
@@ -289,6 +324,16 @@ take_lock() {
   touch "$1" || fail "Cannot write the lock file."
   zsystem flock -t 0 -f lock_fd "$1" 2>/dev/null || fail "A setup task is already running. Try again when it finishes."
 }
+if [[ "$action" == verifyEmpty ]]; then
+  take_lock "$base/Bottles/$bottle.lock"
+  [[ "$bottle" != main && ! -e "$prefix" && ! -L "$prefix" && -r "$base/Bottles" ]] ||
+    fail "This drive is present or unavailable. Refresh Storage first."
+  exit 0
+fi
+if [[ "$action" == storage || "$action" == trash ]]; then
+  source "${0:A:h}/storage.zsh" || fail "Cannot open the Storage module."
+  exit 0
+fi
 check_cancel() {
   [[ ! -e "$cancel" ]] || fail "Download paused. Choose Install Wine to resume."
 }
@@ -389,7 +434,7 @@ if [[ "$action" == play || "$action" == store ]]; then
   [[ "$argument" =~ '^[1-9][0-9]{0,9}$' ]] || fail "Use a numeric Steam app ID."
 fi
 if [[ "$action" == file ]]; then
-  [[ "$argument" == /* && -f "$argument" ]] || fail "File missing. Add the game again from its current location."
+  [[ "$argument" == /* && -f "$argument" ]] || fail "File missing. Add the shortcut again from its current location."
   [[ "${argument:e:l}" == exe || "${argument:e:l}" == msi ]] || fail "Choose an EXE or MSI file."
 fi
 
@@ -456,7 +501,7 @@ case "$action" in
   uninstall) start_windows "$prefix" "Wine uninstaller" uninstaller ;;
   steamSetup)
     installer="$runtime/Contents/share/metalsharp/steam/SteamSetup.exe"
-    [[ -f "$installer" ]] || fail "This Wine build lacks SteamSetup.exe. Add Valve’s Windows Steam installer using Run installer."
+    [[ -f "$installer" ]] || fail "This Wine build lacks SteamSetup.exe. Add Valve’s Windows Steam installer using Run EXE or MSI."
     start_windows "${installer:h}" "Steam installer" "$installer" ;;
   steam|store|play)
     [[ -f "$steamDir/steam.exe" ]] || fail "Install Windows Steam in its default folder first."

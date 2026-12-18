@@ -13,8 +13,11 @@ def run(*args):
 
 run(sys.executable, "tools/pack.py")
 run("zsh", "-n", "Build.command")
+run("zsh", "-n", "tests/test_mac.zsh")
 run("zsh", "-n", "App/engine.zsh")
+run("zsh", "-n", "App/storage.zsh")
 run("node", "--check", "Web/app.js")
+run("node", "--check", "Web/storage.js")
 run("node", "--check", "tests/ui.cjs")
 meta = plistlib.loads((root / "App/Info.plist").read_bytes())
 assert meta["CFBundleIdentifier"] == "local.drift.gamelauncher"

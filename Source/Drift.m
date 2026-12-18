@@ -105,16 +105,16 @@ typedef void (^Reply)(id, NSString *);
     [self.panel addSubview:banner];
     [self label:@"Drift   /   Quick Start" frame:NSMakeRect(2, 262, 635, 40) size:27 bold:YES];
     self.libraryStatus = [self label:@"Opening your library…" frame:NSMakeRect(3, 222, 632, 40) size:14 bold:NO];
-    [self label:@"Windows games   ·   Default bottle   ·   DXMT" frame:NSMakeRect(3, 185, 632, 24) size:15 bold:YES];
+    [self label:@"Windows apps & games   ·   Default bottle   ·   DXMT" frame:NSMakeRect(3, 185, 632, 24) size:15 bold:YES];
     self.installButton = [self button:@"Install Wine" column:0 y:142 action:@selector(install:)];
     [self button:@"Install Steam" column:1 y:142 action:@selector(steamSetup:)];
     [self button:@"Open Steam" column:2 y:142 action:@selector(steam:)];
     [self button:@"Run EXE or MSI…" column:3 y:142 action:@selector(openFile:)];
-    [self button:@"Friend’s Pass" column:0 y:101 action:@selector(pass:)];
-    [self button:@"It Takes Two" column:1 y:101 action:@selector(full:)];
+    [self button:@"Open C: Drive" column:0 y:101 action:@selector(drive:)];
+    [self button:@"Uninstall Apps" column:1 y:101 action:@selector(uninstall:)];
     [self button:@"Checkup" column:2 y:101 action:@selector(checkup:)];
     [self button:@"Retry library" column:3 y:101 action:@selector(startLibrary:)];
-    self.status = [self label:@"Start with Install Wine (about 1.6 GB), then install Steam in its default folder."
+    self.status = [self label:@"Install Wine (about 1.6 GB), then choose Run EXE or MSI. Steam is optional."
                          frame:NSMakeRect(3, 7, 634, 79) size:14 bold:NO];
     self.status.selectable = YES;
 }
@@ -125,12 +125,12 @@ typedef void (^Reply)(id, NSString *);
     old.navigationDelegate = nil;
     [old removeFromSuperview];
     self.panel.hidden = NO;
-    self.window.title = @"Drift 1.2 — Quick Start";
+    self.window.title = @"Drift 1.3 — Quick Start";
     self.libraryStatus.stringValue = reason;
 }
 
 - (void)quickStart:(id)sender {
-    [self showQuickStart:@"Use the buttons below to start games, or choose Retry library for the full interface."];
+    [self showQuickStart:@"Use the buttons below to launch Windows apps, or choose Retry library for the full interface."];
 }
 
 - (void)startLibrary:(id)sender {
@@ -220,7 +220,7 @@ typedef void (^Reply)(id, NSString *);
         self.downloading = NO;
         self.installButton.title = @"Install Wine";
         if (issue) self.status.stringValue = issue;
-        else if ([op isEqualToString:@"install"]) self.status.stringValue = @"Wine is ready. Choose Install Steam or open a Windows game.";
+        else if ([op isEqualToString:@"install"]) self.status.stringValue = @"Wine is ready. Choose Install Steam or open a Windows app.";
         else if ([op isEqualToString:@"steamSetup"]) self.status.stringValue = @"Finish the installation in the Steam window, then sign in and choose your game.";
         else self.status.stringValue = value.length ? value : @"Done.";
     }];
@@ -239,8 +239,8 @@ typedef void (^Reply)(id, NSString *);
 }
 - (void)steamSetup:(id)sender { [self quickCommand:@"steamSetup" argument:@""]; }
 - (void)steam:(id)sender { [self quickCommand:@"steam" argument:@""]; }
-- (void)pass:(id)sender { [self quickCommand:@"store" argument:@"2995920"]; }
-- (void)full:(id)sender { [self quickCommand:@"store" argument:@"1426210"]; }
+- (void)drive:(id)sender { [self quickCommand:@"reveal" argument:@""]; }
+- (void)uninstall:(id)sender { [self quickCommand:@"uninstall" argument:@""]; }
 - (void)checkup:(id)sender { [self quickCommand:@"checkup" argument:@"summary"]; }
 - (void)log:(id)sender {
     [self runHelper:@[@"logs", @"main", @"dxmt", @""] reply:^(NSString *value, NSString *issue) {
@@ -263,7 +263,7 @@ typedef void (^Reply)(id, NSString *);
 
 - (void)chooseFile:(Reply)reply {
     NSOpenPanel *panel = [NSOpenPanel openPanel];
-    panel.message = @"Choose a Windows game or installer (.exe or .msi)";
+    panel.message = @"Choose a Windows app, game or installer (.exe or .msi)";
     panel.canChooseDirectories = NO;
     panel.allowsMultipleSelection = NO;
     [panel beginSheetModalForWindow:self.window completionHandler:^(NSModalResponse result) {
@@ -291,7 +291,7 @@ typedef void (^Reply)(id, NSString *);
     }
     NSString *op = args[0];
     if ([op isEqualToString:@"ready"]) {
-        self.window.title = @"Drift 1.2";
+        self.window.title = @"Drift 1.3";
         self.web.hidden = NO;
         self.panel.hidden = YES;
         reply(@"", nil);
@@ -352,7 +352,12 @@ typedef void (^Reply)(id, NSString *);
 }
 @end
 
-int main(void) {
+#include "Trash.h"
+
+int main(int argc, const char *argv[]) {
+    if (argc >= 2 && strcmp(argv[1], "--trash-drift-item") == 0) {
+        @autoreleasepool { return argc == 5 ? driftTrash(argv[2], argv[3], argv[4]) : 1; }
+    }
     @autoreleasepool {
         NSApplication *app = [NSApplication sharedApplication];
         [app setActivationPolicy:NSApplicationActivationPolicyRegular];

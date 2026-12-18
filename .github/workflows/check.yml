@@ -27,7 +27,7 @@ jobs:
       - run: node tests/ui.cjs
       - run: WEBKIT=1 node tests/ui.cjs
   build:
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
@@ -35,3 +35,5 @@ jobs:
           persist-credentials: false
       - name: Compile, ad hoc sign and verify the Apple silicon app
         run: /bin/zsh Build.command
+      - name: Check native storage and Trash with an isolated fixture
+        run: /bin/zsh tests/test_mac.zsh
