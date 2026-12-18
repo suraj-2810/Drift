@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'sha256-pp7rkN4dB7PvgB8rMX7mafzsqkzlY7rlFiirw6E4TIs='; script-src 'sha256-6IpQngt+iW4M+nXGA2lf1xrt4BfzFD0tAgx4Z12ZpdM='; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'sha256-37o4MilrRna54m5wrkbWbQ06f4Moef/Blq8E35Boi6k='; script-src 'sha256-DG2qYvVSt3hfDuNjoPz84E9NaDfqKBKO5pdF9hyGSHA='; base-uri 'none'; form-action 'none'">
   <title>Drift</title>
   <style>:root{color-scheme:dark;--bg:#111216;--panel:#1a1b20;--border:#2b2d34;--dim:#a6a8b3;--ink:#f5f5f6;--accent:#ff744e;--subtle:#888c9a}
 *{box-sizing:border-box}
@@ -98,6 +98,15 @@ progress::-webkit-progress-value{background:var(--accent)}
 .setting>div,.option>div{min-width:0;flex:1}
 .setting h3{overflow-wrap:anywhere}
 select{cursor:pointer;max-width:210px}
+.results .setting{padding:13px 20px}
+.results .setting p{margin-top:3px}
+.result{font-size:12px;font-weight:600;display:inline-flex;align-items:center;gap:7px;color:var(--dim)}
+.result:before{content:'';width:7px;height:7px;border-radius:50%;background:currentColor}
+.result.ok{color:#76d9aa}
+.result.warn{color:#ffaf74}
+.scanning{margin-top:22px}
+.results,.scanning{user-select:text;-webkit-user-select:text}
+.card{content-visibility:auto;contain-intrinsic-size:auto 226px}
 .statusline{font-size:12px;color:var(--dim);gap:7px}
 .statusline:before{display:block;content:"";width:7px;height:7px;border-radius:50%;background:#f8b069}
 .statusline.good:before{background:#62d8a4}
@@ -147,8 +156,9 @@ input{width:100%;margin-top:8px;padding:0 11px;font-size:14px;font-weight:400;us
 <script>'use strict';
 const $ = selector => document.querySelector(selector);
 const dialog = $('dialog');
-const navItems = { library: 'Library', settings: 'Bottle settings', activity: 'Activity' };
+const navItems = { library: 'Library', settings: 'Bottle settings', checkup: 'Checkup', activity: 'Activity' };
 const icons = {
+  checkup:'M2 12h5l3-8 4 16 3-8h5',
   library:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
   settings:'M4 6h7m4 0h5M4 17h4m4 0h8M15 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0M12 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0',
   activity:'M3 11a9 9 0 1 1 2 7 M3 5v6h6 M12 7v5l4 2',
@@ -186,7 +196,18 @@ const backends = {dxmt:'Mullion · DXMT',dxvk:'DXVK',vkd3d:'VKD3D + DXVK',d3dmet
 let db = {active:'main', bottles:[{id:'main',name:'Games',graphics:'dxmt',games:firstGames}]};
 let page = 'library', info, task='', pending=false, selected, filePath, notifyTimer, pulse, sequence=0;
 const bottle = () => db.bottles.find(item=>item.id===db.active);
-const run = (command, arg='') => call(command,bottle().id,bottle().graphics,arg);
+let lastScan=0, lastRaw='', renderedPage='', pollToken=0;
+const canLimit=b=>['dxmt','dxvk','vkd3d'].includes(b.graphics);
+const limit=b=>canLimit(b)&&['30','60','120'].includes(b.fps)?b.fps:'0';
+const scaling=b=>b.graphics==='dxmt'&&b.upscale===true;
+function run(command,arg='') {
+  const b=bottle();
+  const args=[command,b.id,b.graphics,arg];
+  if(['steam','play','store','file'].includes(command)) {
+    args.push(limit(b),scaling(b)?(b.hud?'both':'scale'):(b.hud?'hud':'off'));
+  }
+  return call(...args);
+}
 const save = () => call('save',JSON.stringify(db));
 const size = bytes => (bytes/1e9).toFixed(bytes>=1e10?0:2)+' GB';
 function notify(message) {
@@ -214,21 +235,46 @@ function parseInfo(value) {
     const [id,name] = item.split('\t');
     if(/^\d+$/.test(id)&&name) installed.set(id,name);
   }
-  return {os,chip,arch,runtime,total:Number(total),free:Number(free)*1024,ready:ready==='1',client:client==='1',folder,installed};
+  return {os,chip,arch,runtime,total:Number(total),free:free?Number(free)*1024:null,ready:ready==='1',client:client==='1',folder,installed};
 }
-async function refresh() {
+const storage=()=>info.free===null?'Space unavailable':size(info.free)+' free';
+async function refresh(scan=true,quiet=false) {
   const seq=++sequence;
-  const raw=await run('inspect');
-  const activity=page==='activity'?await run('activity'):'';
-  if(seq!==sequence) return;
-  info=parseInfo(raw);
-  info.activity=activity.split('\n').filter(Boolean).reverse().join('\n');
+  const id=db.active;
+  if(page==='checkup'&&info&&id===info.id) {
+    info.results=null;
+    render();
+    try {
+      const report=await run('checkup');
+      if(seq!==sequence || id!==db.active) return;
+      info.results=report.trimEnd().split('\n').map(line=>line.split('\t'))
+        .filter(([state,title,body])=>['ok','info','warn'].includes(state)&&title&&body);
+      if(!info.results.length) throw new Error('The system check returned no details. Try again.');
+    } catch(error) {
+      if(seq!==sequence || id!==db.active) return;
+      info.results=[['warn','Could not finish',String(error.message||error)]];
+    }
+  } else {
+    const [raw,activity]=await Promise.all([
+      scan||!info||info.id!==id?run('inspect'):null,
+      page==='activity'?run('activity'):null
+    ]);
+    if(seq!==sequence || id!==db.active) return;
+    if(raw!==null) {
+      lastScan=Date.now();
+      if(quiet && raw===lastRaw && activity===null) return;
+      info={...parseInfo(raw),id};
+      lastRaw=raw;
+    }
+    if(activity!==null) info.activity=activity.split('\n').filter(Boolean).reverse().join('\n');
+  }
   render();
 }
 function cards() {
   const games = [steam,...bottle().games];
+  const pinned=new Set(games.map(g=>g.id));
   for(const [id,name] of info.installed) {
-    if(!games.some(g=>g.id===id)) games.push({type:'id',name,id,auto:true});
+    if(!pinned.has(id)) games.push({type:'id',name,id,auto:true});
   }
   return games;
 }
@@ -288,31 +334,53 @@ function setting(title,detail,control) {
 function option(act,title,detail,glyph) {
   return `<button class="option" data-act="${act}">${icon(glyph)}<div><h3>${esc(title)}</h3><p>${esc(detail)}</p></div>${icon('right')}</button>`;
 }
+function choice(id,title,options,current) {
+  return `<select aria-label="${esc(title)}" id="${id}">${Object.entries(options).map(([key,label])=>
+    `<option value="${key}" ${key===current?'selected':''}>${esc(label)}</option>`).join('')}</select>`;
+}
+function checkup() {
+  const title=`<div class="sectionTitle"><h2>${esc(bottle().name)}</h2>${info.results?btn('refresh','Run again','refresh'):''}</div>`;
+  if(!info.results) return title+'<p class="scanning" role="status">Checking this Mac, the Wine signature and your Steam library…</p>';
+  const warnings=info.results.filter(row=>row[0]==='warn').length;
+  const text=warnings?(warnings===1?'1 item to review':warnings+' items to review'):'Local checks complete';
+  const labels={ok:'Passed',warn:'Review',info:'Info'};
+  return title+`<p role="status">${text} · ${esc(backends[bottle().graphics])} · ${new Date().toLocaleTimeString()}</p>
+    <section class="panel results">${info.results.map(([state,label,detail])=>
+      setting(label,detail,`<span class="result ${state}">${labels[state]}</span>`)).join('')}</section>
+    <p>Checks run locally. Steam connectivity, game file integrity and frame rate require separate tests. To check game files, use Steam → Properties → Installed Files → Verify integrity.</p>
+    <div class="actions">${btn('settings','Bottle settings','settings','tool')}${btn('activity','Activity','activity','tool')}</div>`;
+}
 function settings() {
   const b=bottle();
-  const select=`<select aria-label="Graphics backend" id="graphics">${Object.entries(backends).map(([id,label])=>
-    `<option value="${id}" ${id===b.graphics?'selected':''}>${label}</option>`).join('')}</select>`;
+  const select=choice('graphics','Graphics backend',backends,b.graphics);
   return `<h2>${esc(b.name)}</h2><section class="panel">
     ${setting('Bottle name','Each bottle keeps its own Windows drive and game settings.',btn('rename','Rename'))}
-    ${setting('Graphics','Quit Steam and your games before switching. Start with DXMT for It Takes Two.',select)}
+    ${setting('Graphics','Start with DXMT for It Takes Two. After any graphics change, exit Steam and reopen it from Library.',select)}
+    ${canLimit(b)?setting('Frame limit','A lower cap can reduce power use. Try 60 FPS first, or 30 for longer sessions.',choice('fps','Frame limit',{'0':'Game default','30':'30 FPS','60':'60 FPS','120':'120 FPS'},limit(b))):''}
+    ${b.graphics==='dxmt'?setting('MetalFX upscaling','Render at a lower resolution. Turn this off if menus or fine details look soft.',choice('upscale','MetalFX upscaling',{off:'Off',on:'1.5× spatial'},scaling(b)?'on':'off')):''}
+    ${setting('Metal HUD','Show frame rate and GPU timing in supported games.',choice('hud','Metal HUD',{off:'Off',on:'On'},b.hud?'on':'off'))}
+  </section><h2>Windows tools</h2><section class="panel">
     ${setting('Windows drive',info.ready?info.folder+'/drive_c':'Created automatically the first time you run an app.',info.ready?btn('reveal','Open C: drive','folder'):btn('init','Prepare bottle','cube'))}
     ${setting('Wine tools','Set the Windows version or manage installed software.',`<span class="group">${btn('cfg','Wine settings')}${btn('uninstall','Uninstaller')}</span>`)}
     ${setting('Running apps','Force quit all Windows apps in this bottle.',btn('confirmStop','Stop apps','stop','btn red'))}
   </section><h2>This Mac</h2><section class="panel">
     ${setting('MetalSharp Wine',info.runtime||'Install Wine to start using Windows apps.',btn('engineInfo','Details'))}
-    ${setting('Storage',size(info.free)+' free on your home volume. Use Steam’s Storage settings for games on external drives.',btn('folder','Drift data','folder'))}
-    ${setting('Drift 1.1','Apple silicon · macOS '+info.os,btn('guide','Quick guide'))}
+    ${setting('Storage',storage()+' on your Drift volume. Use Steam’s Storage settings for games on external drives.',btn('folder','Drift data','folder'))}
+    ${setting('Drift 1.2','Apple silicon · macOS '+info.os,btn('guide','Quick guide'))}
   </section>`;
 }
 function render() {
+  const changed=renderedPage!==page;
+  renderedPage=page;
   $('#nav').innerHTML=Object.entries(navItems).map(([key,name])=>btn(key,name,key,page===key?'here':'')).join('');
   $('#bottles').innerHTML=db.bottles.map(b=>
     `<button class="${b.id===db.active?'active':''}" data-act="switch" data-id="${b.id}" title="${esc(b.name)}"><span class="cube">${icon('cube')}</span><span class="clip">${esc(b.name)}</span></button>`).join('');
-  $('#system').innerHTML=`<strong>${icon('chip')}${esc(info.chip)}</strong><div>macOS ${esc(info.os)}</div><div>${size(info.free)} free</div>`;
+  $('#system').innerHTML=`<strong>${icon('chip')}${esc(info.chip)}</strong><div>macOS ${esc(info.os)}</div><div>${storage()}</div>`;
   $('#top').innerHTML=`<h1>${navItems[page]}</h1><div class="group">
     <button class="icon" data-act="refresh" aria-label="Refresh" title="Check for installed games">${icon('refresh')}</button>
     ${page==='library'?btn('add','Add game','add','btn solid'):btn('library','Back to library')}</div>`;
   if(page==='settings') $('#view').innerHTML=settings();
+  if(page==='checkup') $('#view').innerHTML=checkup();
   if(page==='activity') $('#view').innerHTML=`<h2>${esc(bottle().name)}</h2>
     <section class="panel">${setting('Bottle log','Recent launch requests and exit codes. The complete log includes Wine output.',btn('logs','Open log','file'))}</section>
     <pre class="code">${esc(info.activity||'No launch requests in this bottle yet.')}</pre>`;
@@ -320,8 +388,16 @@ function render() {
     <div class="sectionTitle"><h2>Shortcuts</h2><span class="clip">${esc(bottle().name)} · ${esc(backends[bottle().graphics])}</span></div>
     <div class="cards">${cards().map(tile).join('')}</div>
     <div class="actions">${btn('installer','Run installer','file','tool')}${btn('reveal','Open C: drive','folder','tool')}${btn('settings','Bottle settings','settings','tool')}${btn('guide','Quick guide','library','tool')}</div>`;
+  if(changed) {
+    $('main').scrollTop=0;
+    $('#toast').hidden=true;
+    clearTimeout(notifyTimer);
+  }
+  controlsBusy(Boolean(task));
+}
+function controlsBusy(busy) {
   for(const control of document.querySelectorAll('aside button,main button,main select')){
-    control.disabled=Boolean(task)&&control.dataset.act!=='pause';
+    control.disabled=busy&&control.dataset.act!=='pause';
   }
 }
 function engineInfo() {
@@ -354,9 +430,9 @@ function details(g) {
   modal(g.name, badge(g)+`<p>${esc(text)}</p>`,remove+actions);
 }
 
-async function progress() {
+async function progress(token) {
   const [stage,current]= (await run('progress')).trim().split('\n');
-  if(!$('#progress')) return;
+  if(token!==pollToken||!$('#progress')) return;
   const bar=$('#progress');
   const ratio=Math.min(1, Number(current||0)/info.total);
   const label={verify:'Verifying the download…',extract:'Unpacking Wine and checking its signature…'};
@@ -364,21 +440,43 @@ async function progress() {
   if(label[stage]) bar.removeAttribute('value');
   else bar.value=ratio;
   $('[data-act="pause"]').hidden=Boolean(label[stage]);
+  return label[stage]?1800:1000;
+}
+function scheduleProgress(token,delay=750) {
+  pulse=setTimeout(async()=>{
+    let next=1500;
+    try { next=await progress(token); } catch { /* The install request reports errors. */ }
+    if(token===pollToken && task) scheduleProgress(token,next);
+  },delay);
 }
 async function work(label,command,arg='') {
   if(task) return;
   dialog.close();
   if(command==='install'||command==='steamSetup') page='library';
   task=label;
-  render();
-  if(command==='install') pulse=setInterval(()=>progress().catch(()=>{}),1000);
+  ++sequence;
+  const setup=['install','steamSetup','init'].includes(command)||!info.ready;
+  if(setup) render();
+  else {
+    $('main').inert=true;
+    $('aside').inert=true;
+    notify(label+'…');
+  }
+  if(command==='install') scheduleProgress(++pollToken);
   let result;
   try {
     result=await run(command,arg);
   } finally {
-    clearInterval(pulse);
+    ++pollToken;
+    clearTimeout(pulse);
     task='';
-    await refresh();
+    $('main').inert=false;
+    $('aside').inert=false;
+    $('#toast').hidden=true;
+    if(setup) {
+      try { await refresh(); }
+      catch(error) { render(); throw error; }
+    }
   }
   if(command==='steamSetup') {
     modal('Finish setup in Steam',`<p>Follow the Windows installer and keep the default folder. Let Steam update, then sign in through its window.</p>
@@ -402,15 +500,25 @@ function nameDialog(title,act,placeholder,value='') {
 }
 async function updateLibrary(modify) {
   const original=JSON.stringify(db);
+  ++sequence;
   try {
     modify();
     await save();
   } catch(error) {
     db=JSON.parse(original);
+    render();
     throw error;
   }
   dialog.close();
-  await refresh();
+  try { await refresh(false); }
+  catch(error) {
+    if(info.id!==db.active) {
+      db=JSON.parse(original);
+      await save();
+      render();
+    }
+    throw error;
+  }
 }
 async function chooseFile(install) {
   if(install&&needEngine()) return;
@@ -435,7 +543,8 @@ function pin(item) {
 async function dispatch(act,button) {
   if(act==='pause'){
     button.disabled=true;
-    await run('cancel');
+    try { await run('cancel'); }
+    catch(error) { button.disabled=false; throw error; }
     return;
   }
   if(task) return;
@@ -443,10 +552,18 @@ async function dispatch(act,button) {
   if(act in navItems) {
     page=act;
     dialog.close();
-    return refresh();
+    if(act==='checkup') {
+      refresh(false).catch(showError);
+      return;
+    }
+    return refresh(false);
   }
   if(act==='refresh') {
     dialog.close();
+    if(page==='checkup') {
+      if(info.results) refresh(false).catch(showError);
+      return;
+    }
     await refresh();
     return notify('Library refreshed');
   }
@@ -531,10 +648,15 @@ document.addEventListener('click',async event=>{
   catch(error) { showError(error); }
   finally { if(!pause) pending=false; }
 });
-document.addEventListener('change',event=>{
-  if(event.target.id!=='graphics') return;
-  const value=event.target.value;
-  updateLibrary(()=>bottle().graphics=value).then(()=>notify('Restart Windows apps to apply the new graphics setting.')).catch(showError);
+document.addEventListener('change',async event=>{
+  const {id,value}=event.target;
+  if(!['graphics','fps','upscale','hud'].includes(id)||pending||task) return;
+  pending=true;
+  try {
+    await updateLibrary(()=>bottle()[id]=['upscale','hud'].includes(id)?value==='on':value);
+    notify('Exit Windows Steam and reopen it from Library to apply changes.');
+  } catch(error) { showError(error); }
+  finally { pending=false; }
 });
 document.addEventListener('keydown',event=>{
   if(event.key==='Enter'&&event.target.tagName==='INPUT'&&dialog.open) {
@@ -543,7 +665,8 @@ document.addEventListener('keydown',event=>{
   }
 });
 window.addEventListener('focus',()=>{
-  if(info&&!dialog.open&&!pending&&!task) refresh().catch(showError);
+  if(info&&!dialog.open&&!pending&&!task&&page!=='checkup'&&Date.now()-lastScan>4000)
+    refresh(true,true).catch(showError);
 });
 async function start() {
   const saved=await call('load');

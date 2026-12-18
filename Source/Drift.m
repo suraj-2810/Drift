@@ -44,6 +44,8 @@ typedef void (^Reply)(id, NSString *);
     [windowMenu addItemWithTitle:@"Close" action:@selector(performClose:) keyEquivalent:@"w"];
     NSMenuItem *quick = [windowMenu addItemWithTitle:@"Quick Start" action:@selector(quickStart:) keyEquivalent:@"1"];
     quick.target = self;
+    NSMenuItem *log = [windowMenu addItemWithTitle:@"Open Default Bottle Log" action:@selector(log:) keyEquivalent:@"l"];
+    log.target = self;
     windowItem.submenu = windowMenu;
     [NSApplication sharedApplication].mainMenu = bar;
 }
@@ -110,7 +112,7 @@ typedef void (^Reply)(id, NSString *);
     [self button:@"Run EXE or MSI…" column:3 y:142 action:@selector(openFile:)];
     [self button:@"Friend’s Pass" column:0 y:101 action:@selector(pass:)];
     [self button:@"It Takes Two" column:1 y:101 action:@selector(full:)];
-    [self button:@"Open log" column:2 y:101 action:@selector(log:)];
+    [self button:@"Checkup" column:2 y:101 action:@selector(checkup:)];
     [self button:@"Retry library" column:3 y:101 action:@selector(startLibrary:)];
     self.status = [self label:@"Start with Install Wine (about 1.6 GB), then install Steam in its default folder."
                          frame:NSMakeRect(3, 7, 634, 79) size:14 bold:NO];
@@ -123,7 +125,7 @@ typedef void (^Reply)(id, NSString *);
     old.navigationDelegate = nil;
     [old removeFromSuperview];
     self.panel.hidden = NO;
-    self.window.title = @"Drift 1.1 — Quick Start";
+    self.window.title = @"Drift 1.2 — Quick Start";
     self.libraryStatus.stringValue = reason;
 }
 
@@ -207,7 +209,7 @@ typedef void (^Reply)(id, NSString *);
     [self quickStart:nil];
     self.running = YES;
     self.downloading = [op isEqualToString:@"install"];
-    self.status.stringValue = @"Starting… Preparing a Windows drive can take a couple of minutes.";
+    self.status.stringValue = [op isEqualToString:@"checkup"] ? @"Checking the default bottle and Wine signature…" : @"Starting… Preparing a Windows drive can take a couple of minutes.";
     if (self.downloading) {
         self.status.stringValue = @"Connecting to the Wine release server…";
         self.installButton.title = @"Pause download";
@@ -239,7 +241,16 @@ typedef void (^Reply)(id, NSString *);
 - (void)steam:(id)sender { [self quickCommand:@"steam" argument:@""]; }
 - (void)pass:(id)sender { [self quickCommand:@"store" argument:@"2995920"]; }
 - (void)full:(id)sender { [self quickCommand:@"store" argument:@"1426210"]; }
-- (void)log:(id)sender { [self quickCommand:@"logs" argument:@""]; }
+- (void)checkup:(id)sender { [self quickCommand:@"checkup" argument:@"summary"]; }
+- (void)log:(id)sender {
+    [self runHelper:@[@"logs", @"main", @"dxmt", @""] reply:^(NSString *value, NSString *issue) {
+        (void)value;
+        if (issue) {
+            [self quickStart:nil];
+            self.status.stringValue = issue;
+        }
+    }];
+}
 
 - (void)openFile:(id)sender {
     if (self.running) return;
@@ -280,7 +291,7 @@ typedef void (^Reply)(id, NSString *);
     }
     NSString *op = args[0];
     if ([op isEqualToString:@"ready"]) {
-        self.window.title = @"Drift 1.1";
+        self.window.title = @"Drift 1.2";
         self.web.hidden = NO;
         self.panel.hidden = YES;
         reply(@"", nil);

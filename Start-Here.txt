@@ -1,20 +1,53 @@
-Drift 1.1  /  Windows games on Apple silicon
+Drift 1.2  /  Windows games on Apple silicon
 =============================================
 
 For an M-series Mac with macOS 15 or later. Drift is a free launcher. It
 uses MetalSharp Wine to run Windows software. Game compatibility varies.
 The Windows client, games and Wine are installed separately from the ZIP.
 
-First launch
-------------
+Updating a working installation
+-------------------------------
 
-1. Quit any open copy of Drift with Command-Q. Drag the new Drift.app
-   into Applications, choose Replace and open it. Look for Drift 1.1 in
-   the window title. Your games and preferences live outside the app.
-   This build has an ad hoc
-   signature and lacks Apple notarization. If macOS asks for verification,
-   see Apple's guide below, or use the local build option with the source.
-   https://support.apple.com/en-us/102445
+1. Save your game. Exit Windows Steam from its Steam menu. Quit Drift
+   with Command-Q. Keep your 1.1 ZIP in case you want to go back.
+2. Open the new Drift.app from this extracted folder first. Look for
+   “Drift 1.2” in the title bar. Choose your existing bottle, then Checkup.
+   Your Wine installation, Steam, saves and shortcut preferences stay in
+   their existing locations. You can skip the first-time setup below.
+3. Try your game with your existing settings. Once satisfied, quit Drift
+   and move the new Drift.app into Applications. If anything goes wrong,
+   exit Windows Steam, quit Drift and open your old 1.1 app. Both versions
+   share bottle data. Switching versions does not undo in-game changes.
+
+The app is ad hoc signed and has no Apple notarization. If macOS asks for
+verification, review Apple's guidance or build from the included source.
+https://support.apple.com/en-us/102445
+
+Performance
+-----------
+
+Open Bottle settings in the full Library. Each bottle remembers its own
+settings. Games launched through an open Steam client inherit its current
+settings. After any change, exit Windows Steam fully, reopen it from
+Drift’s Library and restart the game. Activity lists the options requested
+at launch. Settings in a game's .metalsharp/launch.env can override them.
+
+• Leave the graphics backend as it is if your game already works.
+• Start with Game default. If the game runs faster than you need, try
+  60 FPS or 30 FPS. Limiting frames can reduce heat and power use.
+  Drift offers caps with DXMT, DXVK and VKD3D. Games may set lower caps.
+• For a GPU-limited game on DXMT, try 1.5× MetalFX. It renders fewer
+  pixels and scales the image up. Switch it off if small text looks soft.
+• Use Metal HUD to compare the same game scene before and after a change.
+  Turn it off afterwards. Some games and graphics paths lack HUD support.
+• To restore the original launch options, set the limit to Game default,
+  turn off MetalFX and Metal HUD, and restart Windows Steam from Library.
+
+First-time setup only
+---------------------
+
+1. Drag Drift.app to Applications and open it. The compiled application
+   is ready to use. Build.command is optional.
 
 2. Click Install Wine. Drift fetches MetalSharp Wine 16.0 from its GitHub
    release and verifies the published SHA-256 and macOS code signature.
@@ -44,7 +77,9 @@ Quick Start. Click Install Wine, wait for the download, then click
 Install Steam. Use Open Steam to sign in. Friend’s Pass and It Takes Two
 open their store pages in the Windows client. Run EXE or MSI starts a
 local installer or game. Quick Start uses the original default bottle
-and DXMT. Choose Retry library to return to the full interface.
+and DXMT with default performance options. Use Checkup for a short status
+summary or Window → Open Default Bottle Log for recent activity. Choose
+Retry library to return to the full interface.
 
 It Takes Two
 ------------
@@ -54,6 +89,8 @@ in Steam. You can try the first chapter together free or join an owner of
 the full game. Use the Full game shortcut if you own that edition. Steam
 lists 50 GB of storage for either edition. Install the one you plan to use.
 The two shortcuts point to the Steam store until Drift sees an installation.
+Allow Steamworks Common Redistributables to finish if Steam queues them.
+Steam handles shared components automatically.
 
 For couch co-op, connect a compatible controller before starting Steam and
 select Play Local in the game. For online play, link an EA account when
@@ -117,7 +154,6 @@ https://www.ea.com/games/it-takes-two/it-takes-two/faq
 Test scope
 ----------
 
-The arm64 executable was cross-compiled on Linux. The UI and command
-dispatcher were exercised with simulated Mac and Wine responses. Opening
-the app on macOS, loading MetalSharp Wine, signing in to Steam and playing
-the game still require testing on Apple hardware.
+Read Checkup.txt for the test results and limitations. This build was
+cross-compiled and tested on Linux. The native window, Wine, Steam and
+gameplay still require confirmation on your Mac.
