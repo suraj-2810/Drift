@@ -1,0 +1,109 @@
+Drift 1.0  /  Windows games on Apple silicon
+=============================================
+
+For an M-series Mac with macOS 15 or later. Drift is a free launcher. It
+uses MetalSharp Wine to run Windows software. Game compatibility varies.
+The Windows client, games and Wine are installed separately from the ZIP.
+
+First launch
+------------
+
+1. Drag Drift.app into Applications and open it. This build has an ad hoc
+   signature and lacks Apple notarization. If macOS asks for verification,
+   see Apple's guide below, or use the local build option with the source.
+   https://support.apple.com/en-us/102445
+
+2. Click Install Wine. Drift fetches MetalSharp Wine 16.0 from its GitHub
+   release and verifies the published SHA-256 and macOS code signature.
+   Allow about 1.6 GB for the download and at least 8 GiB free during setup.
+   A paused transfer resumes when you choose Install Wine again.
+   On macOS 27+ Drift uses the arm64 build with FEX. On macOS 15 and 26
+   it uses the x86_64 build. Follow Apple's Rosetta prompt if it appears.
+
+   Already have MetalSharp Wine? Drift checks Applications and your own
+   Applications folder for MetalSharp-Wine.app on macOS 27+, or
+   MetalSharp-Wine-x86_64.app on earlier versions. Keep the original name.
+   Choose Refresh in the top right. The copy in Drift data takes priority.
+
+3. Click Install Steam. Wine prepares its first Windows drive, which can
+   take a few minutes. Use the default Steam installation folder. Sign in
+   through the Steam window after its update. Return to Drift and refresh.
+   If the Windows Steam installer is missing from an existing Wine build,
+   use Run installer with Valve's SteamSetup.exe from
+   https://store.steampowered.com/about/
+
+It Takes Two
+------------
+
+Choose View under Friend’s Pass to open its Steam page. Choose Install Game
+in Steam. You can try the first chapter together free or join an owner of
+the full game. Use the Full game shortcut if you own that edition. Steam
+lists 50 GB of storage for either edition. Install the one you plan to use.
+The two shortcuts point to the Steam store until Drift sees an installation.
+
+For couch co-op, connect a compatible controller before starting Steam and
+select Play Local in the game. For online play, link an EA account when
+prompted. Try Friend’s Pass first to check graphics and controls on your Mac.
+
+Other games and storage
+-----------------------
+
+• Choose Add game for a Steam URL, a numeric app ID or an existing EXE.
+  For setup.exe or an MSI, choose Run installer. Then use Open C: drive
+  to find the installed game and pin its EXE with Add game.
+• Choose + beside Bottles for another Windows drive. Each bottle has its
+  own Windows settings and installs. A bottle is not a security sandbox.
+  Windows software can access files belonging to your Mac account.
+• In Windows Steam, go to Settings → Storage to add an external folder
+  under Z:\Volumes\YourDrive. Drift discovers completed installations in
+  the default Steam library. For other libraries, use Add game → Steam
+  game, then Launch in Steam from that shortcut's details or use Steam.
+• To change graphics, fully exit Steam and your games, then open Bottle
+  settings. Start with DXMT for DirectX 11. The selection applies when the
+  next Windows process starts. Save before using Stop apps.
+• In Activity, open the bottle log to investigate a launch failure. Drift
+  reports launch requests. The game window confirms a successful start.
+• Bottle settings → Drift data opens the local folder
+  ~/Library/Application Support/Drift/
+  Engines holds the Wine runtime, Bottles holds each Windows drive
+  and Logs contains per-bottle output and download errors. Back up your
+  bottle and game saves before removing any data. Removing the app leaves
+  these files in place. Shortcut preferences use local.drift.gamelauncher.
+
+Optional local build
+--------------------
+
+The ZIP includes a compiled arm64 application. To build a fresh copy
+yourself, keep the extracted folder together. The native host is in
+Source/Drift.m. The web view, local art and Wine dispatcher are in
+Drift.app/Contents/Resources. In Finder, choose Show Package Contents on
+the app to inspect them.
+
+With Apple's Command Line Tools installed, open Terminal in this folder
+and run the following command.
+
+    /bin/zsh Build.command
+
+Finder shows a new locally signed copy in a separate folder. Use that copy
+in Applications. To install the compiler tools, run xcode-select --install.
+
+References
+----------
+
+MetalSharp Wine 16.0, external runtime and license information
+https://github.com/metalsharp/MetalSharp-Wine/releases/tag/v16.0
+https://github.com/metalsharp/MetalSharp-Wine
+https://github.com/metalsharp/MetalSharp-Wine/blob/main/docs/stores/steam.md
+
+It Takes Two and Friend's Pass
+https://store.steampowered.com/app/1426210/
+https://store.steampowered.com/app/2995920/
+https://www.ea.com/games/it-takes-two/it-takes-two/faq
+
+Test scope
+----------
+
+The arm64 executable was cross-compiled on Linux. The UI and command
+dispatcher were exercised with simulated Mac and Wine responses. Opening
+the app on macOS, loading MetalSharp Wine, signing in to Steam and playing
+the game still require testing on Apple hardware.
